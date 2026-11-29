@@ -546,3 +546,62 @@ export async function setWantedTargetAction(
   });
   revalidatePath(base);
 }
+
+// ─── Achat d'une carte à l'unité ─────────────────────────
+
+const cardPurchaseSchema = z.object({
+  variant: z.enum(VARIANTS),
+  quantity: z.coerce.number().int().min(1, 'Quantité minimale : 1').max(999),
+  purchasePrice: requiredPrice,
+  purchasedAt: optionalDate.refine((d) => d !== null, 'Date d’achat requise'),
+});
+
+export type CardPurchaseState = { error?: string; success?: string };
+
+/**
+ * Achat d'une carte à l'unité : les exemplaires sont ajoutés à la collection avec leur prix.
+ * Si la variante était déjà possédée, le prix par exemplaire devient la moyenne pondérée ; des
+ * exemplaires sans prix (booster, lot) comptent pour 0 €, pour que le total investi reste juste.
+ */
+export async function addCardPurchaseAction(
+  cardId: string,
+  _prev: CardPurchaseState,
+  formData: FormData,
+): Promise<CardPurchaseState> {
+  const user = await requireUser();
+  const parsed = cardPurchaseSchema.safeParse(formToObject(formData));
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const d = parsed.data;
+  if (d.purchasedAt! > new Date()) return { error: 'La date d’achat est dans le futur.' };
+  const card = await prisma.card.findUnique({
+    where: { id: cardId },
+    select: { name: true, variants: true },
+  });
+  if (!card) return { error: 'Carte introuvable.' };
+  if (card.variants.length > 0 && !card.variants.includes(d.variant)) {
+    return { error: 'Cette variante n’existe pas pour cette carte.' };
+  }
+  const key = { userId_cardId_variant: { userId: user.id, cardId, variant: d.variant } };
+  const owned = await prisma.ownedCard.findUnique({ where: key });
+  const before = owned?.quantity ?? 0;
+  const beforeCost = (owned?.purchasePrice ? Number(owned.purchasePrice) : 0) * before;
+  const quantity = before + d.quantity;
+  const unit = Math.round(((beforeCost + d.purchasePrice * d.quantity) / quantity) * 100) / 100;
+  await prisma.ownedCard.upsert({
+    where: key,
+    create: {
+      userId: user.id,
+      cardId,
+      variant: d.variant,
+      quantity,
+      purchasePrice: unit,
+      purchasedAt: d.purchasedAt,
+    },
+    update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt },
+  });
+  revalidatePath(`/cartes/${encodeURIComponent(cardId)}`);
+  revalidatePath(BASE, 'layout');
+  return {
+    success: `${d.quantity > 1 ? `${d.quantity} × ` : ''}${card.name} ajoutée${d.quantity > 1 ? 's' : ''} à votre collection.`,
+  };
+}

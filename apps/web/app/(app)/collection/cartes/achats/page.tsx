@@ -10,13 +10,14 @@ import { SafeImg } from '@/components/safe-img';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requireUser } from '@/lib/auth';
-import { getCardCollection } from '@/lib/data/card-collection';
+import { getBinders, getCardCollection, getCardReleases } from '@/lib/data/card-collection';
 import { getCardInvestment } from '@/lib/data/card-investment';
 import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
 import { deleteCardLotAction } from '../actions';
 import { LotDialog } from './lot-dialog';
+import { NewCardDialog, type PickerBinder, type PickerRelease } from './new-card-dialog';
 
 export const metadata: Metadata = { title: 'Achats et plus-value' };
 
@@ -44,10 +45,12 @@ function Gain({ value, paid }: { value: number; paid: number }) {
  */
 export default async function CardPurchasesPage() {
   const user = await requireUser();
-  const [inv, collection, jar] = await Promise.all([
+  const [inv, collection, jar, allReleases, binders] = await Promise.all([
     getCardInvestment(user.id),
     getCardCollection(user.id),
     cookies(),
+    getCardReleases(),
+    getBinders(user.id),
   ]);
   const priceSource = parsePriceSource(jar.get(PRICE_COOKIE)?.value);
   const v = (x: { cm: number; fr: number }) => (priceSource === 'ebay' ? x.fr : x.cm);
@@ -55,6 +58,26 @@ export default async function CardPurchasesPage() {
   const names = new Map(releases.map((r) => [r.code, r.name]));
   const today = todayUtc().toISOString().slice(0, 10);
   const label = priceSource === 'ebay' ? 'eBay FR' : 'Cardmarket';
+  // Fenêtre « Nouvelle carte » : extensions (possédées d'abord en filtre) et classeurs.
+  const ownedBy = new Map(collection.releases.map((r) => [r.code, r]));
+  const pickerReleases: PickerRelease[] = allReleases.map((r) => {
+    const mine = ownedBy.get(r.tcgdexId!);
+    return {
+      code: r.tcgdexId!,
+      name: r.nameFr,
+      logo: r.imageUrl ?? r.symbolUrl ?? r.serieRef?.logoUrl ?? null,
+      serie: r.serieRef?.name ?? null,
+      owned: mine?.owned ?? 0,
+      total: mine?.total ?? r.cardCountOfficial ?? r._count.cards,
+    };
+  });
+  const pickerBinders: PickerBinder[] = binders.map((b) => ({
+    id: b.id,
+    name: b.name,
+    logo: b.release?.imageUrl ?? b.release?.symbolUrl ?? b.release?.serieRef?.logoUrl ?? null,
+    owned: b.progress.full.owned,
+    total: b.progress.full.total,
+  }));
 
   return (
     <FitPage>
@@ -186,21 +209,25 @@ export default async function CardPurchasesPage() {
 
         <Card className={cn(fitCard, 'pb-0')}>
           <CardHeader className="shrink-0">
-            <CardTitle>
-              Cartes achetées à l’unité{' '}
-              <span className="font-sans text-sm text-muted-foreground">
-                · {inv.singles.length}
-              </span>
-            </CardTitle>
-            <CardDescription>
-              Prix payé par exemplaire, saisi sur la fiche de la carte (« Dans ma collection »).
-            </CardDescription>
+            <div className="min-w-0 space-y-1">
+              <CardTitle>
+                Cartes achetées à l’unité{' '}
+                <span className="font-sans text-sm text-muted-foreground">
+                  · {inv.singles.length}
+                </span>
+              </CardTitle>
+              <CardDescription>
+                Prix payé par exemplaire : « Nouvelle carte », ou sur la fiche de la carte (« Dans
+                ma collection »).
+              </CardDescription>
+            </div>
+            <NewCardDialog releases={pickerReleases} binders={pickerBinders} today={today} />
           </CardHeader>
           <CardContent className={cn('px-0', fitScroll)}>
             {inv.singles.length === 0 ? (
               <p className="px-6 py-6 text-sm text-muted-foreground">
-                Aucune carte avec un prix d’achat : ouvrez la fiche d’une carte achetée à l’unité et
-                indiquez son prix.
+                Aucune carte avec un prix d’achat : utilisez « Nouvelle carte », ou ouvrez la fiche
+                d’une carte achetée à l’unité et indiquez son prix.
               </p>
             ) : (
               <ul className="divide-y">

@@ -198,7 +198,9 @@ export async function getCardReleases() {
       releaseDate: true,
       imageUrl: true,
       symbolUrl: true,
+      cardCountOfficial: true,
       serieRef: { select: { name: true, logoUrl: true } },
+      _count: { select: { cards: true } },
     },
     orderBy: [{ releaseDate: { sort: 'desc', nulls: 'last' } }, { nameFr: 'asc' }],
   });
