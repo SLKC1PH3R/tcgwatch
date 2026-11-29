@@ -7,11 +7,32 @@ import './globals.css';
 import { ServiceWorkerRegister } from '@/components/sw-register';
 import { parseTheme } from '@/lib/theme';
 
-export const metadata: Metadata = {
-  title: { default: 'TCGWatch', template: '%s · TCGWatch' },
-  description: 'Dashboard self-hosted de suivi des produits scellés Pokémon TCG (FR).',
-  robots: { index: false, follow: false },
-};
+const DESCRIPTION =
+  'Le tout-en-1 de l’univers Pokémon : retours en stock, prix des boutiques, alertes Telegram et collection de cartes.';
+
+/**
+ * Métadonnées communes. L'adresse publique (APP_URL) sert de base aux images d'aperçu : sans
+ * elle, les liens partagés pointeraient vers localhost et les messageries prendraient une
+ * image au hasard dans la page.
+ */
+export function generateMetadata(): Metadata {
+  const base = process.env.APP_URL?.replace(/\/$/, '');
+  return {
+    metadataBase: base ? new URL(base) : undefined,
+    title: { default: 'TCGWatch', template: '%s · TCGWatch' },
+    description: DESCRIPTION,
+    applicationName: 'TCGWatch',
+    openGraph: {
+      type: 'website',
+      locale: 'fr_FR',
+      siteName: 'TCGWatch',
+      title: 'TCGWatch',
+      description: DESCRIPTION,
+    },
+    twitter: { card: 'summary_large_image' },
+    robots: { index: false, follow: false },
+  };
+}
 
 export const viewport: Viewport = {
   themeColor: [

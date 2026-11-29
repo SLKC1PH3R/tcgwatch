@@ -16,9 +16,15 @@ import { SectionPager } from './section-pager';
 import { TelegramDemo, type DemoAlert } from './telegram-demo';
 
 export const metadata: Metadata = {
-  title: 'TCGWatch — stocks, prix et alertes Pokémon JCC en France',
+  title: { absolute: 'TCGWatch — stocks, prix et alertes Pokémon JCC en France' },
   description:
     'Restocks des ETB, displays et coffrets Pokémon chez les boutiques françaises, prix comparés port compris, cote du marché, scanner et collection de cartes, alertes sur votre téléphone. Gratuit.',
+  openGraph: {
+    title: 'TCGWatch — le tout-en-1 de l’univers Pokémon',
+    description:
+      'Retours en stock, prix des boutiques françaises, cote du marché, collection de cartes et alertes sur votre téléphone. Gratuit.',
+    images: [{ url: '/opengraph-image', width: 1200, height: 630, alt: 'TCGWatch' }],
+  },
 };
 
 /** Cartes de secours quand l'encyclopédie n'a pas encore de cote. */

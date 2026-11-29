@@ -25,6 +25,9 @@ const PUBLIC_PATHS = [
   '/icon-192.png',
   '/icon-512.png',
   '/icon-maskable-512.png',
+  '/apple-icon.png',
+  // Image d'aperçu des liens partagés (logo TCGWatch).
+  '/opengraph-image',
   '/hors-ligne',
   // Pages publiques : accueil des visiteurs, légal, méthode, guides.
   '/bienvenue',
