@@ -740,11 +740,15 @@ model OwnedCard {
   /// Prix payé par exemplaire (cartes achetées à l'unité), sinon inconnu (lot, booster…).
   purchasePrice Decimal?  @db.Decimal(10, 2)
   purchasedAt   DateTime? @db.Date
+  /// Prix à l'unité déjà payé dans ce lot (master set…) : détail seulement, pas compté en plus.
+  lotId         String?
+  lot           CardLot?  @relation(fields: [lotId], references: [id], onDelete: SetNull)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
   @@unique([userId, cardId, variant])
   @@index([userId, createdAt])
+  @@index([lotId])
 }
 
 /// Classeur de cartes : celui d'une extension (toutes ses cartes, possédées ou manquantes)
@@ -891,17 +895,19 @@ model ApiUsage {
 /// Achat groupé de cartes (lot, master set, demi-display ouvert…) couvrant une ou plusieurs
 /// extensions : les cartes de ces extensions sans prix d'achat à l'unité y sont rattachées.
 model CardLot {
-  id          String   @id @default(cuid())
+  id          String      @id @default(cuid())
   userId      String
-  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
   name        String
-  price       Decimal  @db.Decimal(10, 2)
-  purchasedAt DateTime @db.Date
+  price       Decimal     @db.Decimal(10, 2)
+  purchasedAt DateTime    @db.Date
   /// Codes TCGdex des extensions couvertes (« 30th », « 30th-c »).
   releases    String[]
   notes       String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  /// Cartes au prix détaillé déjà payées dans ce lot.
+  cards       OwnedCard[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
 
   @@index([userId])
 }

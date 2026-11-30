@@ -29,6 +29,12 @@ export interface PickerRelease {
   total: number;
 }
 
+export interface PickerLot {
+  id: string;
+  name: string;
+  releases: string[];
+}
+
 export interface PickerBinder {
   id: string;
   name: string;
@@ -56,10 +62,12 @@ async function loadCards(params: Record<string, string>): Promise<CollectionCard
 export function NewCardDialog({
   releases,
   binders,
+  lots,
   today,
 }: {
   releases: PickerRelease[];
   binders: PickerBinder[];
+  lots: PickerLot[];
   today: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -290,6 +298,7 @@ export function NewCardDialog({
             key={card.id}
             card={card}
             today={today}
+            lot={lots.find((l) => card.release.code && l.releases.includes(card.release.code))}
             onClose={() => setCard(null)}
             onSaved={(c, variant, qty) => {
               // Mise à jour locale : la carte apparaît possédée sans recharger la liste.
@@ -439,11 +448,13 @@ function CardGrid({
 function PurchaseForm({
   card,
   today,
+  lot,
   onClose,
   onSaved,
 }: {
   card: CollectionCard;
   today: string;
+  lot?: PickerLot;
   onClose: () => void;
   onSaved: (card: CollectionCard, variant: string, quantity: number) => void;
 }) {
@@ -595,6 +606,23 @@ function PurchaseForm({
               <Input id="np-date" name="purchasedAt" type="date" defaultValue={today} max={today} />
             </div>
           </div>
+          {lot && (
+            <label className="flex items-start gap-2 rounded-xl border p-3 text-sm">
+              <input
+                type="checkbox"
+                name="lotId"
+                value={lot.id}
+                defaultChecked={attach}
+                className="mt-1"
+              />
+              <span>
+                Déjà payée dans le lot « {lot.name} »
+                <span className="block text-xs text-muted-foreground">
+                  Le prix détaille la carte sans s’ajouter à l’investi.
+                </span>
+              </span>
+            </label>
+          )}
           <FormError message={state.error} />
           <FormSuccess message={state.success} />
           <div className="flex flex-wrap gap-2">

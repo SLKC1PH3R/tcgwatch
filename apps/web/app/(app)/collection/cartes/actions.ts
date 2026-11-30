@@ -569,6 +569,8 @@ const cardPurchaseSchema = z.object({
   quantity: z.coerce.number().int().min(1, 'Quantité minimale : 1').max(999),
   purchasePrice: requiredPrice,
   purchasedAt: optionalDate.refine((d) => d !== null, 'Date d’achat requise'),
+  /** Prix déjà payé dans ce lot (master set…) : détail, pas compté en plus. */
+  lotId: optionalText,
 });
 
 export type CardPurchaseState = { error?: string; success?: string };
@@ -597,6 +599,9 @@ export async function addCardPurchaseAction(
   });
   if (!card) return { error: 'Carte introuvable.' };
   const variant = toCollectionVariant(d.variant, card.variants);
+  const lotId = d.lotId
+    ? ((await prisma.cardLot.findFirst({ where: { id: d.lotId, userId: user.id } }))?.id ?? null)
+    : null;
   const key = { userId_cardId_variant: { userId: user.id, cardId, variant } };
   const owned = await prisma.ownedCard.findUnique({ where: key });
   const before = owned?.quantity ?? 0;
@@ -610,7 +615,7 @@ export async function addCardPurchaseAction(
     const unit = round((d.purchasePrice * d.quantity + known * (before - d.quantity)) / before);
     await prisma.ownedCard.update({
       where: key,
-      data: { purchasePrice: unit, purchasedAt: d.purchasedAt },
+      data: { purchasePrice: unit, purchasedAt: d.purchasedAt, lotId },
     });
   } else {
     const quantity = before + d.quantity;
@@ -624,8 +629,9 @@ export async function addCardPurchaseAction(
         quantity,
         purchasePrice: unit,
         purchasedAt: d.purchasedAt,
+        lotId,
       },
-      update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt },
+      update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt, lotId },
     });
   }
   revalidatePath(`/cartes/${encodeURIComponent(cardId)}`);
@@ -682,4 +688,18 @@ export async function mergeHoloDuplicatesAction(same: boolean, cardIds?: string[
   }
   revalidatePath(BASE, 'layout');
   revalidatePath('/cartes', 'layout');
+}
+
+/**
+ * Prix à l'unité déjà payé dans un lot (master set…) ou achat en plus : rattache la ligne au
+ * lot (`lotId`) ou l'en détache.
+ */
+export async function setOwnedCardLotAction(ownedId: string, lotId: string | null) {
+  const user = await requireUser();
+  if (lotId) {
+    const lot = await prisma.cardLot.findFirst({ where: { id: lotId, userId: user.id } });
+    if (!lot) return;
+  }
+  await prisma.ownedCard.updateMany({ where: { id: ownedId, userId: user.id }, data: { lotId } });
+  revalidatePath(BASE, 'layout');
 }

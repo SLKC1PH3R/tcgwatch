@@ -18,7 +18,7 @@ import { getCardInvestment } from '@/lib/data/card-investment';
 import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
-import { deleteCardLotAction, mergeHoloDuplicatesAction } from '../actions';
+import { deleteCardLotAction, mergeHoloDuplicatesAction, setOwnedCardLotAction } from '../actions';
 import { LotDialog } from './lot-dialog';
 import { NewCardDialog, type PickerBinder, type PickerRelease } from './new-card-dialog';
 
@@ -48,6 +48,8 @@ export default async function CardPurchasesPage() {
     getCardReleases(),
     getBinders(user.id),
   ]);
+  const inLots = inv.singles.filter((s) => s.lotId).length;
+  const extra = inv.singles.length - inLots;
   // Lien de partage : page publique des achats, si la page de collectionneur et ce partage
   // sont activés dans « Mon profil ».
   const profile = await prisma.user.findUniqueOrThrow({
@@ -144,8 +146,9 @@ export default async function CardPurchasesPage() {
             {formatPrice(inv.covered.paid)}
           </p>
           <p className="text-xs text-muted-foreground">
-            {inv.lots.length} lot{inv.lots.length > 1 ? 's' : ''} · {inv.singles.length} carte
-            {inv.singles.length > 1 ? 's' : ''} à l’unité
+            {inv.lots.length} lot{inv.lots.length > 1 ? 's' : ''} · {extra} carte
+            {extra > 1 ? 's' : ''} à l’unité en plus
+            {inLots > 0 && ` · ${inLots} au prix détaillé dans un lot`}
           </p>
         </div>
         <div className="rounded-2xl border bg-card px-4 py-3">
@@ -217,6 +220,7 @@ export default async function CardPurchasesPage() {
                         {formatDate(l.purchasedAt)} ·{' '}
                         {l.releases.map((c) => names.get(c) ?? c).join(', ')} · {l.copies} carte
                         {l.copies > 1 ? 's' : ''}
+                        {l.detailed > 0 && ` dont ${l.detailed} au prix détaillé`}
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
@@ -292,7 +296,12 @@ export default async function CardPurchasesPage() {
                   </Link>
                 </Button>
               )}
-              <NewCardDialog releases={pickerReleases} binders={pickerBinders} today={today} />
+              <NewCardDialog
+                releases={pickerReleases}
+                binders={pickerBinders}
+                lots={inv.lots.map((l) => ({ id: l.id, name: l.name, releases: l.releases }))}
+                today={today}
+              />
             </div>
           </CardHeader>
           <CardContent className={cn('px-0', fitScroll)}>
@@ -303,41 +312,72 @@ export default async function CardPurchasesPage() {
               </p>
             ) : (
               <ul className="divide-y">
-                {inv.singles.map((s) => (
-                  <li key={s.id}>
-                    <Link
-                      href={`/cartes/${encodeURIComponent(s.cardId)}`}
-                      className="flex items-center gap-3 px-6 py-2 transition-colors hover:bg-accent"
-                    >
-                      <SafeImg
-                        src={s.image}
-                        alt=""
-                        className="h-14 w-10 shrink-0 rounded bg-muted object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">
-                          {s.name}{' '}
-                          <span className="font-normal text-muted-foreground">
-                            · {s.localId} · {s.variantLabel}
-                          </span>
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          {s.release} · {s.quantity} × {formatPrice(s.unitPrice)}
-                          {s.purchasedAt ? ` le ${formatDate(s.purchasedAt)}` : ''}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-sm font-semibold tabular-nums">
-                          {formatPrice(v(s))}{' '}
-                          <span className="font-normal text-muted-foreground">
-                            / {formatPrice(s.paid)}
-                          </span>
-                        </p>
-                        <Gain value={v(s)} paid={s.paid} />
-                      </div>
-                    </Link>
-                  </li>
-                ))}
+                {inv.singles.map((s) => {
+                  const lot = s.lotId ? inv.lots.find((l) => l.id === s.lotId) : undefined;
+                  // Lot qui couvre l'extension de la carte : prix peut-être déjà payé dedans.
+                  const covering = lot
+                    ? undefined
+                    : inv.lots.find((l) => s.releaseCode && l.releases.includes(s.releaseCode));
+                  return (
+                    <li key={s.id} className="flex items-center gap-2 pr-4">
+                      <Link
+                        href={`/cartes/${encodeURIComponent(s.cardId)}`}
+                        className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-6 transition-colors hover:bg-accent"
+                      >
+                        <SafeImg
+                          src={s.image}
+                          alt=""
+                          className="h-14 w-10 shrink-0 rounded bg-muted object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">
+                            {s.name}{' '}
+                            <span className="font-normal text-muted-foreground">
+                              · {s.localId} · {s.variantLabel}
+                            </span>
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            {s.release} · {s.quantity} × {formatPrice(s.unitPrice)}
+                            {s.purchasedAt ? ` le ${formatDate(s.purchasedAt)}` : ''}
+                          </p>
+                          {lot && (
+                            <p className="truncate text-xs text-primary">
+                              Déjà payée dans « {lot.name} » : pas comptée en plus
+                            </p>
+                          )}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <p className="text-sm font-semibold tabular-nums">
+                            {formatPrice(v(s))}{' '}
+                            <span className="font-normal text-muted-foreground">
+                              / {formatPrice(s.paid)}
+                            </span>
+                          </p>
+                          <Gain value={v(s)} paid={s.paid} />
+                        </div>
+                      </Link>
+                      {(lot || covering) && (
+                        <form
+                          action={setOwnedCardLotAction.bind(null, s.id, lot ? null : covering!.id)}
+                        >
+                          <Button
+                            type="submit"
+                            size="sm"
+                            variant="ghost"
+                            className="h-7 px-2 text-xs"
+                            title={
+                              lot
+                                ? 'Compter ce prix en plus du lot (achat séparé)'
+                                : `Ce prix est déjà payé dans « ${covering!.name} »`
+                            }
+                          >
+                            {lot ? 'Achat en plus' : 'Dans le lot'}
+                          </Button>
+                        </form>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </CardContent>

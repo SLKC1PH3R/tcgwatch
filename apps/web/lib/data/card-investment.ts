@@ -17,7 +17,8 @@ export interface Valued {
 /**
  * Investissement en cartes : lots (achats groupés couvrant des extensions), cartes achetées à
  * l'unité (prix par exemplaire) et cartes sans prix d'achat connu. Une carte avec un prix à
- * l'unité compte à part, même si son extension est couverte par un lot.
+ * l'unité compte à part, sauf si ce prix est déjà payé dans un lot (`lotId`, master set…) :
+ * c'est alors un détail, sa valeur va au lot et son prix ne s'ajoute pas à l'investi.
  */
 export async function getCardInvestment(userId: string) {
   const [owned, lots] = await Promise.all([
@@ -29,6 +30,7 @@ export async function getCardInvestment(userId: string) {
         quantity: true,
         purchasePrice: true,
         purchasedAt: true,
+        lotId: true,
         card: {
           select: {
             id: true,
@@ -62,12 +64,15 @@ export async function getCardInvestment(userId: string) {
         name: o.card.name,
         localId: o.card.localId,
         release: o.card.release.nameFr,
+        releaseCode: o.card.release.tcgdexId,
         image: tcgdexAsset(o.card.imageUrl ?? undefined, '/low.webp') ?? null,
         variant: o.variant,
         variantLabel: variantLabel(o.variant, o.card.variants),
         quantity: o.quantity,
         unitPrice: unit,
         purchasedAt: o.purchasedAt,
+        lotId: o.lotId,
+        lotName: lots.find((l) => l.id === o.lotId)?.name ?? null,
         paid: round(unit * o.quantity),
         cm: round(v.cm),
         fr: round(v.fr),
@@ -86,11 +91,22 @@ export async function getCardInvestment(userId: string) {
     cm: 0,
     fr: 0,
     copies: 0,
+    /** Cartes du lot avec un prix détaillé (détail, déjà dans le prix du lot). */
+    detailed: 0,
   }));
   const unpriced = { cm: 0, fr: 0, copies: 0 };
   for (const o of owned) {
-    if (o.purchasePrice !== null) continue;
+    if (o.purchasePrice !== null && !o.lotId) continue;
     const v = valueOf(o);
+    const own = o.lotId ? lotRows.find((l) => l.id === o.lotId) : undefined;
+    if (own) {
+      own.cm += v.cm;
+      own.fr += v.fr;
+      own.copies += o.quantity;
+      own.detailed += o.quantity;
+      continue;
+    }
+    if (o.purchasePrice !== null) continue;
     const lot = lotRows.find(
       (l) => o.card.release.tcgdexId && l.releases.includes(o.card.release.tcgdexId),
     );
@@ -109,10 +125,13 @@ export async function getCardInvestment(userId: string) {
     cm: round(rows.reduce((n, r) => n + r.cm, 0)),
     fr: round(rows.reduce((n, r) => n + r.fr, 0)),
   });
-  const covered = sum([...lotRows, ...singles]);
+  const separate = singles.filter((s) => !s.lotId || !lotRows.some((l) => l.id === s.lotId));
+  const covered = sum([...lotRows, ...separate]);
   return {
     lots: lotRows,
     singles,
+    /** Cartes achetées à l'unité en plus des lots (comptées dans l'investi). */
+    separate: sum(separate),
     unpriced: { cm: round(unpriced.cm), fr: round(unpriced.fr), copies: unpriced.copies },
     /** Investi et valeur des cartes dont le prix d'achat est connu (lot ou unité). */
     covered,
@@ -151,6 +170,7 @@ export async function getCardValueHistory(
         createdAt: true,
         purchasePrice: true,
         purchasedAt: true,
+        lot: { select: { purchasedAt: true } },
         card: { select: { priceTrend: true, frPrice: true } },
       },
     }),
@@ -175,7 +195,9 @@ export async function getCardValueHistory(
   // Jour de Paris, comme l'historique de Ma collection : sinon, entre minuit et 1 h (2 h l'été),
   // le dernier jour manque et la courbe retombe à zéro.
   const today = todayUtc();
-  const acquired = (o: (typeof owned)[number]) => (o.purchasedAt ?? o.createdAt).getTime();
+  // Carte d'un lot : achetée avec le lot.
+  const acquired = (o: (typeof owned)[number]) =>
+    (o.lot?.purchasedAt ?? o.purchasedAt ?? o.createdAt).getTime();
   const first = Math.min(...owned.map(acquired), ...lots.map((l) => l.purchasedAt.getTime()));
   const start = Math.max(
     Date.UTC(
@@ -218,7 +240,7 @@ export async function getCardValueHistory(
       cm += (lastCm.get(o.cardId) ?? 0) * o.quantity;
       fr += (lastFr.get(o.cardId) ?? 0) * o.quantity;
       frOrCm += (lastFr.get(o.cardId) ?? lastCm.get(o.cardId) ?? 0) * o.quantity;
-      if (o.purchasePrice !== null) invested += toNumber(o.purchasePrice)! * o.quantity;
+      if (o.purchasePrice !== null && !o.lot) invested += toNumber(o.purchasePrice)! * o.quantity;
     }
     for (const l of lots) if (l.purchasedAt.getTime() <= t) invested += toNumber(l.price)!;
     points.push({
