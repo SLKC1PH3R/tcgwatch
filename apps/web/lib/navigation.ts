@@ -20,6 +20,7 @@ import {
   PackageOpen,
   PackageSearch,
   Receipt,
+  Scale,
   ScanLine,
   Sparkles,
   Star,
@@ -334,6 +335,13 @@ export const NAV: NavEntry[] = [
             icon: Receipt,
             hint: 'Lots, cartes achetées à l’unité et leur valeur',
             active: exact('/collection/cartes/achats'),
+          },
+          {
+            href: '/collection/cartes/a-revendre',
+            label: 'À revendre en France',
+            icon: Scale,
+            hint: 'Vos cartes plus chères sur eBay FR que sur Cardmarket',
+            active: exact('/collection/cartes/a-revendre'),
           },
           {
             href: '/collection/cartes/vitrines',
