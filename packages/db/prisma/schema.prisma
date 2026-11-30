@@ -128,6 +128,8 @@ model User {
   profileFeaturedId   String?
   profileShowcases    Boolean            @default(true)
   profileWanted       Boolean            @default(true)
+  /// Page publique des cartes achetées à l'unité (prix payé, valeur, plus-value).
+  profilePurchases    Boolean            @default(false)
   sessions            Session[]
   tokens              AuthToken[]
   follows             ProductFollow[]

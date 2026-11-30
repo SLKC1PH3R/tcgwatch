@@ -177,6 +177,14 @@ export default async function CollectorPage({ params }: Props) {
             </div>
           ))}
         </dl>
+        {p.purchases && (
+          <Link
+            href={`/collectionneur/${slug}/achats`}
+            className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-semibold transition-colors hover:bg-accent"
+          >
+            Mes cartes achetées à l’unité et leur plus-value →
+          </Link>
+        )}
       </header>
 
       {p.featured && (

@@ -326,6 +326,12 @@ export default async function ProfilePage({ searchParams }: Props) {
               {check('profileWanted', profile.profileWanted, 'Listes de recherche publiques')}
               {check('profileDoubles', profile.profileDoubles, 'Doubles à l’échange')}
               {check('profilePrices', profile.profilePrices, 'Cote des cartes')}
+              {check(
+                'profilePurchases',
+                profile.profilePurchases,
+                'Mes achats à l’unité',
+                'Page à part : prix payé, valeur du jour et plus-value de chaque carte',
+              )}
             </fieldset>
             <Button type="submit" className="w-full">
               Enregistrer

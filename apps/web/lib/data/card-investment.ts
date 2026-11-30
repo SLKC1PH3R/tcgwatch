@@ -1,7 +1,7 @@
 import 'server-only';
 import { prisma } from '@tcgwatch/db';
 import { tcgdexAsset } from '@tcgwatch/market';
-import { todayUtc, toNumber } from '@tcgwatch/shared';
+import { todayUtc, toNumber, variantLabel } from '@tcgwatch/shared';
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
@@ -37,6 +37,7 @@ export async function getCardInvestment(userId: string) {
             imageUrl: true,
             priceTrend: true,
             frPrice: true,
+            variants: true,
             release: { select: { tcgdexId: true, nameFr: true } },
           },
         },
@@ -63,6 +64,7 @@ export async function getCardInvestment(userId: string) {
         release: o.card.release.nameFr,
         image: tcgdexAsset(o.card.imageUrl ?? undefined, '/low.webp') ?? null,
         variant: o.variant,
+        variantLabel: variantLabel(o.variant, o.card.variants),
         quantity: o.quantity,
         unitPrice: unit,
         purchasedAt: o.purchasedAt,

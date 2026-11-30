@@ -1,9 +1,11 @@
-import { Trash2 } from 'lucide-react';
+import { Share2, Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { prisma } from '@tcgwatch/db';
 import { formatDate, formatPrice, todayUtc } from '@tcgwatch/shared';
+import { getEnv } from '@tcgwatch/shared/env';
+import { CopyButton } from '@/components/copy-button';
 import { FitPage } from '@/components/fit-page';
 import { PageHeader } from '@/components/page-header';
 import { PriceSourceToggle } from '@/components/price-source-toggle';
@@ -21,13 +23,6 @@ import { LotDialog } from './lot-dialog';
 import { NewCardDialog, type PickerBinder, type PickerRelease } from './new-card-dialog';
 
 export const metadata: Metadata = { title: 'Achats et plus-value' };
-
-const VARIANT_LABELS: Record<string, string> = {
-  normal: 'Normale',
-  reverse: 'Reverse',
-  holo: 'Holo',
-  firstEdition: '1re édition',
-};
 
 function Gain({ value, paid }: { value: number; paid: number }) {
   const gain = value - paid;
@@ -53,6 +48,16 @@ export default async function CardPurchasesPage() {
     getCardReleases(),
     getBinders(user.id),
   ]);
+  // Lien de partage : page publique des achats, si la page de collectionneur et ce partage
+  // sont activés dans « Mon profil ».
+  const profile = await prisma.user.findUniqueOrThrow({
+    where: { id: user.id },
+    select: { profilePublic: true, profilePurchases: true, profileSlug: true },
+  });
+  const shareUrl =
+    profile.profilePublic && profile.profilePurchases && profile.profileSlug
+      ? `${getEnv().APP_URL.replace(/\/$/, '')}/collectionneur/${profile.profileSlug}/achats`
+      : null;
   // Achats enregistrés en « Holo » alors que la carte (tout holo) était déjà dans un classeur.
   const holoLines = await prisma.ownedCard.findMany({
     where: { userId: user.id, variant: 'holo', card: { NOT: { variants: { has: 'normal' } } } },
@@ -267,7 +272,28 @@ export default async function CardPurchasesPage() {
                 ma collection »).
               </CardDescription>
             </div>
-            <NewCardDialog releases={pickerReleases} binders={pickerBinders} today={today} />
+            <div className="flex flex-wrap items-center gap-2">
+              {shareUrl ? (
+                <>
+                  <Button asChild size="sm" variant="outline">
+                    <Link href={shareUrl} target="_blank">
+                      <Share2 /> Page publique
+                    </Link>
+                  </Button>
+                  <CopyButton text={shareUrl} />
+                </>
+              ) : (
+                <Button asChild size="sm" variant="outline">
+                  <Link
+                    href="/profil"
+                    title="Activez votre page de collectionneur et « Mes achats à l’unité » dans Mon profil"
+                  >
+                    <Share2 /> Partager
+                  </Link>
+                </Button>
+              )}
+              <NewCardDialog releases={pickerReleases} binders={pickerBinders} today={today} />
+            </div>
           </CardHeader>
           <CardContent className={cn('px-0', fitScroll)}>
             {inv.singles.length === 0 ? (
@@ -292,7 +318,7 @@ export default async function CardPurchasesPage() {
                         <p className="truncate text-sm font-semibold">
                           {s.name}{' '}
                           <span className="font-normal text-muted-foreground">
-                            · {s.localId} · {VARIANT_LABELS[s.variant] ?? s.variant}
+                            · {s.localId} · {s.variantLabel}
                           </span>
                         </p>
                         <p className="truncate text-xs text-muted-foreground">

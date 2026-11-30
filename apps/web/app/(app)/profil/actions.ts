@@ -102,10 +102,12 @@ export async function saveProfileAction(formData: FormData) {
       profileWanted: data.profileWanted === 'on',
       profileDoubles: data.profileDoubles === 'on',
       profilePrices: data.profilePrices === 'on',
+      profilePurchases: data.profilePurchases === 'on',
     },
   });
   revalidatePath('/profil');
   for (const slug of [before?.profileSlug, p.profileSlug]) {
+    if (slug) revalidatePath(`/collectionneur/${slug}/achats`);
     if (slug) revalidatePath(`/collectionneur/${slug}`, 'layout');
   }
   back('enregistre=1');

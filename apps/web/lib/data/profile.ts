@@ -9,6 +9,7 @@ import {
   getShowcase,
   toCollectionCard,
 } from './card-collection';
+import { getCardInvestment } from './card-investment';
 
 /** Réglages de la page publique de collectionneur. */
 export async function getProfileSettings(userId: string) {
@@ -22,6 +23,7 @@ export async function getProfileSettings(userId: string) {
       profileBinders: true,
       profileDoubles: true,
       profilePrices: true,
+      profilePurchases: true,
       profileAvatarCardId: true,
       profileAccent: true,
       profileFavorite: true,
@@ -73,6 +75,7 @@ export async function getPublicProfile(slug: string) {
       profileBinders: true,
       profileDoubles: true,
       profilePrices: true,
+      profilePurchases: true,
       profileAvatarCardId: true,
       profileAccent: true,
       profileFavorite: true,
@@ -132,6 +135,7 @@ export async function getPublicProfile(slug: string) {
     bio: user.profileBio,
     since: user.createdAt,
     showPrices: user.profilePrices,
+    purchases: user.profilePurchases,
     accent: user.profileAccent,
     favorite: user.profileFavorite,
     location: user.profileLocation,
@@ -203,5 +207,21 @@ export async function getPublicBinder(slug: string, id: string) {
           },
           master: null,
         },
+  };
+}
+
+/** Achats à l'unité d'un collectionneur, si sa page et ce partage sont activés. */
+export async function getPublicPurchases(slug: string) {
+  const user = await prisma.user.findFirst({
+    where: { profileSlug: slug, profilePublic: true, profilePurchases: true },
+    select: { id: true, profileName: true, profileAccent: true },
+  });
+  if (!user) return null;
+  const inv = await getCardInvestment(user.id);
+  return {
+    name: user.profileName?.trim() || 'Collectionneur',
+    accent: user.profileAccent,
+    singles: inv.singles,
+    total: inv.singlesTotal,
   };
 }
