@@ -703,3 +703,74 @@ export async function setOwnedCardLotAction(ownedId: string, lotId: string | nul
   await prisma.ownedCard.updateMany({ where: { id: ownedId, userId: user.id }, data: { lotId } });
   revalidatePath(BASE, 'layout');
 }
+
+// ─── Finir un set : prix cible sur les manquantes ────────
+
+/** Titre de la liste de recherche créée pour finir une extension. */
+const completionTitle = (name: string) => `À compléter : ${name}`;
+
+/**
+ * « Prévenez-moi » pour toute une extension : les cartes manquantes (version classique) sont
+ * ajoutées à une liste de recherche « À compléter : … », chacune avec un prix cible à `percent`
+ * de sa cote Cardmarket du jour. Les alertes partent sur eBay FR, sinon Cardmarket.
+ */
+export async function watchMissingCardsAction(code: string, formData: FormData) {
+  const user = await requireUser();
+  const percent = Math.min(100, Math.max(30, Number(formData.get('pourcent')) || 80)) / 100;
+  const release = await prisma.release.findUnique({
+    where: { tcgdexId: code },
+    select: { id: true, nameFr: true },
+  });
+  if (!release) return;
+  const missing = await prisma.card.findMany({
+    where: {
+      releaseId: release.id,
+      priceTrend: { gt: 0 },
+      owned: { none: { userId: user.id, quantity: { gt: 0 }, variant: { not: 'reverse' } } },
+    },
+    select: { id: true, priceTrend: true },
+  });
+  const title = completionTitle(release.nameFr);
+  const showcase =
+    (await prisma.showcase.findFirst({ where: { userId: user.id, wanted: true, title } })) ??
+    (await prisma.showcase.create({
+      data: {
+        userId: user.id,
+        title,
+        description: `Cartes manquantes de ${release.nameFr}, avec un prix cible.`,
+        slug: randomBytes(9).toString('base64url'),
+        wanted: true,
+      },
+    }));
+  // La liste suit l'extension : les cartes obtenues depuis en sortent.
+  await prisma.showcaseCard.deleteMany({
+    where: { showcaseId: showcase.id, cardId: { notIn: missing.map((m) => m.id) } },
+  });
+  await prisma.$transaction(
+    missing.map((m, i) => {
+      const targetPrice = Math.max(0.1, Math.round(Number(m.priceTrend) * percent * 100) / 100);
+      return prisma.showcaseCard.upsert({
+        where: { showcaseId_cardId: { showcaseId: showcase.id, cardId: m.id } },
+        create: { showcaseId: showcase.id, cardId: m.id, position: i, targetPrice },
+        update: { targetPrice },
+      });
+    }),
+  );
+  revalidatePath(`${BASE}/a-completer`);
+  revalidatePath(`${BASE}/vitrines`, 'layout');
+}
+
+/** Arrête les alertes d'une extension : supprime sa liste « À compléter ». */
+export async function unwatchMissingCardsAction(code: string) {
+  const user = await requireUser();
+  const release = await prisma.release.findUnique({
+    where: { tcgdexId: code },
+    select: { nameFr: true },
+  });
+  if (!release) return;
+  await prisma.showcase.deleteMany({
+    where: { userId: user.id, wanted: true, title: completionTitle(release.nameFr) },
+  });
+  revalidatePath(`${BASE}/a-completer`);
+  revalidatePath(`${BASE}/vitrines`, 'layout');
+}

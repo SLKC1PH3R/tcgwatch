@@ -1,8 +1,9 @@
+import { BellRing, TrendingUp } from 'lucide-react';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
-import { formatPrice } from '@tcgwatch/shared';
-import { AutoSubmitSelect } from '@/components/auto-submit-select';
+import { prisma } from '@tcgwatch/db';
+import { formatPercent, formatPrice } from '@tcgwatch/shared';
 import { FitPage } from '@/components/fit-page';
 import { PageHeader } from '@/components/page-header';
 import { PriceSourceToggle } from '@/components/price-source-toggle';
@@ -10,40 +11,43 @@ import { SafeImg } from '@/components/safe-img';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { requireUser } from '@/lib/auth';
-import { parseSetMode, SET_MODES, type SetMode, setProgress, setSlots } from '@/lib/card-sets';
-import { getCardCollection, getReleaseCards } from '@/lib/data/card-collection';
-import { fitCard, fitScroll } from '@/lib/fit';
+import { parseSetMode, percent, SET_MODES, type SetMode } from '@/lib/card-sets';
+import { getSetCompletion } from '@/lib/data/set-completion';
+import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
+import { unwatchMissingCardsAction, watchMissingCardsAction } from '../actions';
 
 export const metadata: Metadata = { title: 'Ce qu’il me manque' };
 
-type Props = { searchParams: Promise<{ extension?: string; set?: string }> };
+const SORTS = {
+  cher: 'Plus chères',
+  pascher: 'Moins chères',
+  hausse: 'En hausse',
+} as const;
+type Sort = keyof typeof SORTS;
+
+/** Hausse marquée : moyenne 7 j au moins 10 % au-dessus de la moyenne 30 j. */
+const RISING = 0.1;
+
+type Props = { searchParams: Promise<{ extension?: string; set?: string; tri?: string }> };
 
 /**
- * Cartes manquantes d'une extension commencée (Full Set ou Master Set), des plus chères aux
- * moins chères, et le coût pour la compléter au prix Cardmarket ou eBay FR.
+ * Finir ses sets : coût restant de chaque extension commencée (Full Set et Master Set), puis la
+ * liste d'achat de l'extension choisie, triée par prix ou par hausse, avec des alertes de prix
+ * cible en un clic sur toutes les manquantes.
  */
 export default async function MissingCardsPage({ searchParams }: Props) {
   const user = await requireUser();
-  const [{ extension, set }, jar, collection] = await Promise.all([
+  const [{ extension, set, tri }, jar, sets] = await Promise.all([
     searchParams,
     cookies(),
-    getCardCollection(user.id),
+    getSetCompletion(user.id),
   ]);
   const priceSource = parsePriceSource(jar.get(PRICE_COOKIE)?.value);
-  const started = collection.releases;
-  const code = extension ?? started[0]?.code;
-  const data = code ? await getReleaseCards(user.id, code) : null;
+  const current = sets.find((s) => s.code === extension) ?? sets[0];
 
-  const href = (c: string | undefined, m: SetMode) => {
-    const params = new URLSearchParams();
-    if (c) params.set('extension', c);
-    if (m === 'master') params.set('set', 'master');
-    return `/collection/cartes/manquantes?${params}`;
-  };
-
-  if (!data) {
+  if (!current) {
     return (
       <FitPage>
         <PageHeader
@@ -54,173 +58,261 @@ export default async function MissingCardsPage({ searchParams }: Props) {
     );
   }
 
-  const progress = setProgress(data.cards);
-  const mode: SetMode = progress.master ? parseSetMode(set) : 'full';
-  const missing = setSlots(data.cards, mode)
-    .filter((s) => s.owned === 0)
-    .map((s) => ({
-      ...s,
-      cm: s.card.price,
-      fr: s.card.frPrice,
-      price: priceSource === 'ebay' ? s.card.frPrice : s.card.price,
-    }))
-    .sort((a, b) => (b.price ?? -1) - (a.price ?? -1));
-  const sum = (key: 'cm' | 'fr') => missing.reduce((n, s) => n + (s[key] ?? 0), 0);
-  const unpriced = (key: 'cm' | 'fr') => missing.filter((s) => s[key] === null).length;
-  const totals = [
-    { key: 'cm' as const, label: 'Cardmarket', hint: 'cote tendance, toutes langues' },
-    { key: 'fr' as const, label: 'eBay FR', hint: 'médiane des annonces en français' },
-  ];
+  const mode: SetMode = current.master ? parseSetMode(set) : 'full';
+  const sort: Sort = tri && tri in SORTS ? (tri as Sort) : 'cher';
+  const priceOf = (s: { cm: number | null; fr: number | null; variant: string }) =>
+    priceSource === 'ebay' && s.variant === 'normal' ? (s.fr ?? s.cm) : s.cm;
+  const missing = current.missing
+    .filter((s) => mode === 'master' || s.variant === 'normal')
+    .sort((a, b) => {
+      if (sort === 'pascher') return (priceOf(a) ?? Infinity) - (priceOf(b) ?? Infinity);
+      if (sort === 'hausse') return (b.momentum ?? -Infinity) - (a.momentum ?? -Infinity);
+      return (priceOf(b) ?? -1) - (priceOf(a) ?? -1);
+    });
+  const cost = mode === 'master' ? current.master!.cost : current.full.cost;
+  const watched = await prisma.showcase.findFirst({
+    where: { userId: user.id, wanted: true, title: `À compléter : ${current.name}` },
+    select: { id: true, _count: { select: { cards: true } } },
+  });
+
+  const href = (patch: { extension?: string; set?: SetMode; tri?: Sort }) => {
+    const p = new URLSearchParams();
+    p.set('extension', patch.extension ?? current.code);
+    const m = patch.set ?? mode;
+    if (m === 'master') p.set('set', 'master');
+    const t = patch.tri ?? sort;
+    if (t !== 'cher') p.set('tri', t);
+    return `/collection/cartes/manquantes?${p}`;
+  };
 
   return (
     <FitPage>
       <PageHeader
         title="Ce qu’il me manque"
-        description={`${data.release.nameFr} : ${missing.length} carte${missing.length > 1 ? 's' : ''} pour compléter le ${mode === 'master' ? 'Master Set' : 'Full Set'}, des plus chères aux moins chères. Les reverses sont estimées au prix de la carte classique.`}
-        actions={
-          <>
-            {progress.master && (
-              <nav aria-label="Set" className="flex rounded-lg border p-0.5">
-                {SET_MODES.map((m) => (
+        description="Ce qu’il reste à acheter pour finir chaque extension commencée, à la cote du jour, et la liste d’achat carte par carte."
+        actions={<PriceSourceToggle current={priceSource} />}
+      />
+
+      <div className={cn(fitGrid, 'lg:grid-cols-[22rem_minmax(0,1fr)]')}>
+        {/* Toutes les extensions commencées et leur coût restant. */}
+        <Card className={cn(fitCard, 'pb-0')}>
+          <CardHeader className="shrink-0">
+            <CardTitle>
+              Mes extensions{' '}
+              <span className="font-sans text-sm text-muted-foreground">· {sets.length}</span>
+            </CardTitle>
+            <CardDescription>Coût restant à la cote Cardmarket du jour.</CardDescription>
+          </CardHeader>
+          <CardContent className={cn('px-0', fitScroll)}>
+            <ul className="divide-y">
+              {sets.map((s) => (
+                <li key={s.code}>
+                  <Link
+                    href={href({ extension: s.code, tri: sort })}
+                    aria-current={s.code === current.code ? 'page' : undefined}
+                    className={cn(
+                      'flex items-center gap-3 px-5 py-2.5 transition-colors hover:bg-accent',
+                      s.code === current.code && 'bg-accent',
+                    )}
+                  >
+                    <span className="flex h-8 w-14 shrink-0 items-center justify-center">
+                      <SafeImg src={s.logo} alt="" className="max-h-8 max-w-14 object-contain" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-semibold">{s.name}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        Full {percent(s.full)} %{s.master && ` · Master ${percent(s.master)} %`}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right text-xs tabular-nums">
+                      <b className="block text-sm">
+                        {s.full.cost ? formatPrice(s.full.cost) : 'Complet'}
+                      </b>
+                      {s.master && s.master.cost > s.full.cost && (
+                        <span className="text-muted-foreground">
+                          Master {formatPrice(s.master.cost)}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+
+        <Card className={cn(fitCard, 'pb-0')}>
+          <CardHeader className="shrink-0 flex-wrap gap-y-3">
+            <div className="min-w-0 space-y-1">
+              <CardTitle>{current.name}</CardTitle>
+              <CardDescription>
+                {missing.length} carte{missing.length > 1 ? 's' : ''} pour finir le{' '}
+                {mode === 'master' ? 'Master Set' : 'Full Set'} :{' '}
+                <b className="text-foreground">≈ {formatPrice(cost)}</b> à la cote Cardmarket
+                {mode === 'full' && current.full.frKnown > 0 && (
+                  <>
+                    {' '}
+                    · ≈ {formatPrice(current.full.costFr)} en eBay FR ({current.full.frKnown}{' '}
+                    relevée{current.full.frKnown > 1 ? 's' : ''}, sinon Cardmarket)
+                  </>
+                )}
+                {mode === 'master' && ' (reverses estimées, au moins 0,20 €)'}.
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {current.master &&
+                SET_MODES.map((m) => (
                   <Link
                     key={m.key}
-                    href={href(code, m.key)}
+                    href={href({ set: m.key })}
                     aria-current={mode === m.key ? 'page' : undefined}
                     className={cn(
-                      'rounded-md px-3 py-1.5 text-sm font-medium',
-                      mode === m.key
-                        ? m.key === 'master'
-                          ? 'bg-info text-black'
-                          : 'bg-primary text-primary-foreground'
-                        : 'hover:bg-accent',
+                      'rounded-full border px-3 py-1 text-sm font-medium transition-colors hover:bg-accent',
+                      mode === m.key && 'border-ink bg-ink text-ink-foreground hover:bg-ink',
                     )}
                   >
                     {m.label}
                   </Link>
                 ))}
-              </nav>
-            )}
-            <PriceSourceToggle current={priceSource} />
-            <Button asChild variant="outline">
-              <Link
-                href={`/collection/cartes/ajout-rapide?extension=${encodeURIComponent(code!)}${mode === 'master' ? '&set=master' : ''}`}
-              >
-                Ajout rapide
-              </Link>
-            </Button>
-          </>
-        }
-      />
-
-      <div className="grid shrink-0 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border bg-card px-4 py-3">
-          <p className="text-xs font-semibold text-muted-foreground">Extension</p>
-          <form className="mt-1">
-            <AutoSubmitSelect
-              name="extension"
-              value={code ?? ''}
-              label="Extension"
-              className="h-9 w-full rounded-lg border bg-secondary px-2 text-sm font-medium"
-              options={started.map((r) => ({ value: r.code, label: r.name }))}
-            />
-            {mode === 'master' && <input type="hidden" name="set" value="master" />}
-          </form>
-        </div>
-        {totals.map((t) => (
-          <div
-            key={t.key}
-            className={cn(
-              'rounded-2xl border bg-card px-4 py-3',
-              (priceSource === 'ebay') === (t.key === 'fr') && 'border-foreground/30',
-            )}
-          >
-            <p className="text-xs font-semibold text-muted-foreground">
-              Pour compléter · {t.label}
-            </p>
-            <p
-              className={cn(
-                'font-display text-2xl font-bold tabular-nums',
-                t.key === 'fr' && 'text-info',
-              )}
-            >
-              {missing.length === 0 ? '—' : `≈ ${formatPrice(sum(t.key))}`}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {t.hint}
-              {unpriced(t.key) > 0 &&
-                ` · ${unpriced(t.key)} carte${unpriced(t.key) > 1 ? 's' : ''} sans prix`}
-            </p>
-          </div>
-        ))}
-      </div>
-
-      <Card className={cn(fitCard, 'pb-0')}>
-        <CardHeader className="shrink-0">
-          <CardTitle>
-            Manquantes{' '}
-            <span className="font-sans text-sm text-muted-foreground">· {missing.length}</span>
-          </CardTitle>
-          <CardDescription>
-            Prix {priceSource === 'ebay' ? 'eBay FR' : 'Cardmarket'} en premier, l’autre à côté pour
-            comparer.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className={cn('px-0', fitScroll)}>
-          {missing.length === 0 ? (
-            <p className="px-6 py-8 text-sm text-muted-foreground">
-              Rien ne manque : le {mode === 'master' ? 'Master Set' : 'Full Set'} est complet.
-            </p>
-          ) : (
-            <ul className="divide-y">
-              {missing.map((s) => {
-                const other = priceSource === 'ebay' ? s.cm : s.fr;
-                return (
-                  <li key={s.key}>
+              <span className="mx-1 h-5 w-px bg-border" aria-hidden />
+              {(Object.keys(SORTS) as Sort[]).map((k) => (
+                <Link
+                  key={k}
+                  href={href({ tri: k })}
+                  aria-current={sort === k ? 'page' : undefined}
+                  className={cn(
+                    'rounded-full border px-3 py-1 text-sm font-medium transition-colors hover:bg-accent',
+                    sort === k && 'border-ink bg-ink text-ink-foreground hover:bg-ink',
+                  )}
+                >
+                  {SORTS[k]}
+                </Link>
+              ))}
+            </div>
+            {/* Alertes de prix cible sur toutes les manquantes (version classique). */}
+            <div className="flex w-full flex-wrap items-center gap-2 rounded-xl border bg-muted/40 px-3 py-2 text-sm">
+              <BellRing className="size-4 shrink-0 text-primary" />
+              {watched ? (
+                <>
+                  <span className="min-w-0 flex-1">
+                    Alertes actives sur {watched._count.cards} carte
+                    {watched._count.cards > 1 ? 's' : ''} (liste{' '}
                     <Link
-                      href={`/cartes/${encodeURIComponent(s.card.id)}`}
-                      className="flex items-center gap-3 px-6 py-2 transition-colors hover:bg-accent"
+                      href={`/collection/cartes/vitrines/${watched.id}`}
+                      className="text-primary hover:underline"
                     >
-                      <SafeImg
-                        src={s.card.image}
-                        alt=""
-                        className="h-14 w-10 shrink-0 rounded bg-muted object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-semibold">
-                          {s.card.name}
-                          {s.variant === 'reverse' && (
-                            <span className="ml-2 rounded-full bg-info px-1.5 py-0.5 text-[10px] font-bold text-black">
-                              Reverse
-                            </span>
-                          )}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">
-                          n° {s.card.localId}
-                          {s.card.rarity ? ` · ${s.card.rarity}` : ''}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right tabular-nums">
-                        <p
-                          className={cn(
-                            'text-sm font-semibold',
-                            priceSource === 'ebay' && 'text-info',
-                          )}
-                        >
-                          {s.price === null ? '—' : formatPrice(s.price)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {priceSource === 'ebay' ? 'Cardmarket' : 'FR'}{' '}
-                          {other === null ? '—' : formatPrice(other)}
-                        </p>
-                      </div>
+                      À compléter
                     </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                    ).
+                  </span>
+                  <form action={watchMissingCardsAction.bind(null, current.code)}>
+                    <input type="hidden" name="pourcent" value="80" />
+                    <Button type="submit" size="sm" variant="ghost">
+                      Mettre à jour
+                    </Button>
+                  </form>
+                  <form action={unwatchMissingCardsAction.bind(null, current.code)}>
+                    <Button type="submit" size="sm" variant="ghost">
+                      Arrêter
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <form
+                  action={watchMissingCardsAction.bind(null, current.code)}
+                  className="flex flex-1 flex-wrap items-center gap-2"
+                >
+                  <span>Prévenez-moi quand une carte manquante passe sous</span>
+                  <select
+                    name="pourcent"
+                    defaultValue="80"
+                    aria-label="Pourcentage de la cote"
+                    className="h-8 rounded-md border border-input bg-card px-2"
+                  >
+                    {[60, 70, 80, 90].map((p) => (
+                      <option key={p} value={p}>
+                        {p} %
+                      </option>
+                    ))}
+                  </select>
+                  <span>de sa cote</span>
+                  <Button type="submit" size="sm" className="ml-auto">
+                    Activer
+                  </Button>
+                </form>
+              )}
+            </div>
+          </CardHeader>
+          <CardContent className={cn('px-0', fitScroll)}>
+            {missing.length === 0 ? (
+              <p className="px-6 py-8 text-sm text-muted-foreground">
+                Rien ne manque : le {mode === 'master' ? 'Master Set' : 'Full Set'} est complet.
+              </p>
+            ) : (
+              <ul className="divide-y">
+                {missing.map((s) => {
+                  const price = priceOf(s);
+                  const rising = s.momentum !== null && s.momentum >= RISING;
+                  return (
+                    <li key={s.key}>
+                      <Link
+                        href={`/cartes/${encodeURIComponent(s.cardId)}`}
+                        className="flex items-center gap-3 px-6 py-2 transition-colors hover:bg-accent"
+                      >
+                        <SafeImg
+                          src={s.image}
+                          alt=""
+                          className="h-14 w-10 shrink-0 rounded bg-muted object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">
+                            {s.name}
+                            {s.variant === 'reverse' && (
+                              <span className="ml-2 rounded-full bg-info px-1.5 py-0.5 text-[10px] font-bold text-black">
+                                Reverse
+                              </span>
+                            )}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">
+                            n° {s.localId}
+                            {s.rarity ? ` · ${s.rarity}` : ''}
+                            {s.target !== null && ` · alerte sous ${formatPrice(s.target)}`}
+                          </p>
+                        </div>
+                        {s.momentum !== null && (
+                          <span
+                            className={cn(
+                              'flex shrink-0 items-center gap-1 text-xs tabular-nums',
+                              rising ? 'text-warning' : 'text-muted-foreground',
+                            )}
+                            title="Moyenne 7 jours face à la moyenne 30 jours (Cardmarket)"
+                          >
+                            {rising && <TrendingUp className="size-3.5" />}
+                            {formatPercent(s.momentum)}
+                          </span>
+                        )}
+                        <div className="w-24 shrink-0 text-right tabular-nums">
+                          <p className="text-sm font-semibold">
+                            {price === null ? '—' : formatPrice(price)}
+                          </p>
+                          {s.variant === 'normal' && (
+                            <p className="text-xs text-muted-foreground">
+                              {priceSource === 'ebay' ? 'CM' : 'FR'}{' '}
+                              {(priceSource === 'ebay' ? s.cm : s.fr) === null
+                                ? '—'
+                                : formatPrice((priceSource === 'ebay' ? s.cm : s.fr)!)}
+                            </p>
+                          )}
+                        </div>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </FitPage>
   );
 }

@@ -325,7 +325,7 @@ export const NAV: NavEntry[] = [
             href: '/collection/cartes/manquantes',
             label: 'Ce qu’il me manque',
             icon: ListChecks,
-            hint: 'Cartes manquantes et coût pour compléter un set',
+            hint: 'Coût pour finir vos sets, liste d’achat et alertes',
             active: exact('/collection/cartes/manquantes'),
           },
           {
@@ -339,7 +339,7 @@ export const NAV: NavEntry[] = [
             href: '/collection/cartes/vitrines',
             label: 'Vitrines',
             icon: Sparkles,
-            hint: 'Tes plus belles cartes, à partager par un lien',
+            hint: 'Vos plus belles cartes, à partager par un lien',
             active: (p) => p.startsWith('/collection/cartes/vitrines'),
           },
         ],
