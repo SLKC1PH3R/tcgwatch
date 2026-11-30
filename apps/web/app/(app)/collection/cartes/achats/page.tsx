@@ -19,6 +19,7 @@ import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
 import { deleteCardLotAction, mergeHoloDuplicatesAction, setOwnedCardLotAction } from '../actions';
+import { CardmarketImport } from './cardmarket-import';
 import { LotDialog } from './lot-dialog';
 import { NewCardDialog, type PickerBinder, type PickerRelease } from './new-card-dialog';
 
@@ -296,6 +297,7 @@ export default async function CardPurchasesPage() {
                   </Link>
                 </Button>
               )}
+              <CardmarketImport today={today} />
               <NewCardDialog
                 releases={pickerReleases}
                 binders={pickerBinders}

@@ -15,3 +15,4 @@ export * from './restock-pattern';
 export * from './sales-report';
 export * from './telegram';
 export * from './card-variants';
+export * from './cardmarket-import';

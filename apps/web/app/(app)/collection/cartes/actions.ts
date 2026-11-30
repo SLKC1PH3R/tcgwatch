@@ -576,6 +576,126 @@ const cardPurchaseSchema = z.object({
 export type CardPurchaseState = { error?: string; success?: string };
 
 /**
+ * Enregistre un achat sur une ligne de la collection (carte + variante).
+ * - « attach » : prix rattaché à `quantity` exemplaires déjà possédés ;
+ * - « new » : exemplaires ajoutés.
+ * Prix par exemplaire en moyenne pondérée, les exemplaires sans prix comptant pour 0 €.
+ */
+async function applyPurchase(
+  userId: string,
+  cardId: string,
+  variant: string,
+  p: { mode: 'attach' | 'new'; quantity: number; price: number; date: Date; lotId: string | null },
+): Promise<{ error?: string; attached?: boolean }> {
+  const key = { userId_cardId_variant: { userId, cardId, variant } };
+  const owned = await prisma.ownedCard.findUnique({ where: key });
+  const before = owned?.quantity ?? 0;
+  const known = owned?.purchasePrice ? Number(owned.purchasePrice) : 0;
+  const round = (n: number) => Math.round(n * 100) / 100;
+  if (p.mode === 'attach') {
+    if (!owned) return { error: 'Cette variante n’est pas dans votre collection.' };
+    if (p.quantity > before) return { error: `Vous n’en avez que ${before} dans la collection.` };
+    const unit = round((p.price * p.quantity + known * (before - p.quantity)) / before);
+    await prisma.ownedCard.update({
+      where: key,
+      data: { purchasePrice: unit, purchasedAt: p.date, lotId: p.lotId },
+    });
+    return { attached: true };
+  }
+  const quantity = before + p.quantity;
+  const unit = round((known * before + p.price * p.quantity) / quantity);
+  await prisma.ownedCard.upsert({
+    where: key,
+    create: {
+      userId,
+      cardId,
+      variant,
+      quantity,
+      purchasePrice: unit,
+      purchasedAt: p.date,
+      lotId: p.lotId,
+    },
+    update: { quantity, purchasePrice: unit, purchasedAt: p.date, lotId: p.lotId },
+  });
+  return { attached: false };
+}
+
+export interface CardmarketImportResult {
+  attached: number;
+  added: number;
+  /** Produits Cardmarket introuvables dans la base (nom si le fichier le donne). */
+  unknown: { productId: number; name: string | null }[];
+  error?: string;
+}
+
+/**
+ * Import des achats Cardmarket (CSV) : chaque article est retrouvé par son identifiant de
+ * produit Cardmarket. Une carte déjà dans la collection reçoit le prix payé (rattaché),
+ * sauf `addAll` : les exemplaires sont alors ajoutés en plus.
+ */
+export async function importCardmarketAction(
+  rows: {
+    productId: number;
+    name: string | null;
+    quantity: number;
+    price: number | null;
+    reverse: boolean;
+    firstEdition: boolean;
+    date: string | null;
+  }[],
+  opts: { addAll: boolean; date: string },
+): Promise<CardmarketImportResult> {
+  const user = await requireUser();
+  if (!Array.isArray(rows) || rows.length === 0 || rows.length > 2000) {
+    return { attached: 0, added: 0, unknown: [], error: 'Fichier vide ou trop long.' };
+  }
+  const fallback = new Date(
+    `${/^\d{4}-\d{2}-\d{2}$/.test(opts.date) ? opts.date : new Date().toISOString().slice(0, 10)}T00:00:00Z`,
+  );
+  const cards = await prisma.card.findMany({
+    where: { cardmarketId: { in: [...new Set(rows.map((r) => r.productId))] } },
+    select: { id: true, cardmarketId: true, variants: true },
+  });
+  const byProduct = new Map(cards.map((c) => [c.cardmarketId!, c]));
+  const result: CardmarketImportResult = { attached: 0, added: 0, unknown: [] };
+  for (const r of rows) {
+    const card = byProduct.get(r.productId);
+    if (!card) {
+      if (!result.unknown.some((u) => u.productId === r.productId)) {
+        result.unknown.push({ productId: r.productId, name: r.name });
+      }
+      continue;
+    }
+    if (!r.price || r.price <= 0) continue;
+    const variant = toCollectionVariant(
+      r.reverse ? 'reverse' : r.firstEdition ? 'firstEdition' : 'normal',
+      card.variants,
+    );
+    const date = r.date ? new Date(`${r.date}T00:00:00Z`) : fallback;
+    const quantity = Math.max(1, Math.min(999, Math.round(r.quantity)));
+    let mode: 'attach' | 'new' = 'new';
+    if (!opts.addAll) {
+      const owned = await prisma.ownedCard.findUnique({
+        where: { userId_cardId_variant: { userId: user.id, cardId: card.id, variant } },
+        select: { quantity: true },
+      });
+      if (owned && owned.quantity >= quantity) mode = 'attach';
+    }
+    const done = await applyPurchase(user.id, card.id, variant, {
+      mode,
+      quantity,
+      price: r.price,
+      date,
+      lotId: null,
+    });
+    if (done.attached) result.attached += quantity;
+    else if (!done.error) result.added += quantity;
+  }
+  revalidatePath(BASE, 'layout');
+  return result;
+}
+
+/**
  * Achat d'une carte à l'unité.
  * - « attach » : la carte est déjà dans la collection (classeur, ajout rapide) ; le prix est
  *   rattaché à `quantity` de ses exemplaires, sans en ajouter.
@@ -602,38 +722,14 @@ export async function addCardPurchaseAction(
   const lotId = d.lotId
     ? ((await prisma.cardLot.findFirst({ where: { id: d.lotId, userId: user.id } }))?.id ?? null)
     : null;
-  const key = { userId_cardId_variant: { userId: user.id, cardId, variant } };
-  const owned = await prisma.ownedCard.findUnique({ where: key });
-  const before = owned?.quantity ?? 0;
-  const known = owned?.purchasePrice ? Number(owned.purchasePrice) : 0;
-  const round = (n: number) => Math.round(n * 100) / 100;
-
-  if (d.mode === 'attach') {
-    if (!owned) return { error: 'Cette variante n’est pas dans votre collection.' };
-    if (d.quantity > before) return { error: `Vous n’en avez que ${before} dans la collection.` };
-    // Les exemplaires concernés prennent le prix payé, les autres gardent le leur.
-    const unit = round((d.purchasePrice * d.quantity + known * (before - d.quantity)) / before);
-    await prisma.ownedCard.update({
-      where: key,
-      data: { purchasePrice: unit, purchasedAt: d.purchasedAt, lotId },
-    });
-  } else {
-    const quantity = before + d.quantity;
-    const unit = round((known * before + d.purchasePrice * d.quantity) / quantity);
-    await prisma.ownedCard.upsert({
-      where: key,
-      create: {
-        userId: user.id,
-        cardId,
-        variant,
-        quantity,
-        purchasePrice: unit,
-        purchasedAt: d.purchasedAt,
-        lotId,
-      },
-      update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt, lotId },
-    });
-  }
+  const applied = await applyPurchase(user.id, cardId, variant, {
+    mode: d.mode,
+    quantity: d.quantity,
+    price: d.purchasePrice,
+    date: d.purchasedAt!,
+    lotId,
+  });
+  if (applied.error) return { error: applied.error };
   revalidatePath(`/cartes/${encodeURIComponent(cardId)}`);
   revalidatePath(BASE, 'layout');
   return {
