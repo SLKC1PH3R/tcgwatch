@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { prisma } from '@tcgwatch/db';
-import { parseCollectionCsv } from '@tcgwatch/shared';
+import { parseCollectionCsv, toCollectionVariant } from '@tcgwatch/shared';
 import { requireUser } from '@/lib/auth';
 import { previewImport } from '@/lib/data/collection-import';
 import {
@@ -18,6 +18,18 @@ import {
 } from '@/lib/form';
 
 const BASE = '/collection/cartes';
+
+/**
+ * Variantes de collection des cartes : la base d'une carte tout holo est rangée sous `normal`
+ * (comme l'ajout rapide et les classeurs), pour ne jamais créer deux lignes pour un exemplaire.
+ */
+async function variantsOf(cardIds: string[]): Promise<Map<string, string[]>> {
+  const cards = await prisma.card.findMany({
+    where: { id: { in: [...new Set(cardIds)] } },
+    select: { id: true, variants: true },
+  });
+  return new Map(cards.map((c) => [c.id, c.variants]));
+}
 const VARIANTS = ['normal', 'reverse', 'holo', 'firstEdition'] as const;
 
 // ─── Ajout rapide / quantités ────────────────────────────
@@ -59,9 +71,10 @@ export async function saveQuickAddAction(
 }
 
 /** +1 / −1 sur une carte (fiche carte, classeurs). */
-export async function adjustOwnedCardAction(cardId: string, delta: 1 | -1, variant = 'normal') {
+export async function adjustOwnedCardAction(cardId: string, delta: 1 | -1, asked = 'normal') {
   const user = await requireUser();
-  if (!VARIANTS.includes(variant as never)) return;
+  if (!VARIANTS.includes(asked as never)) return;
+  const variant = toCollectionVariant(asked, (await variantsOf([cardId])).get(cardId) ?? []);
   const current = await prisma.ownedCard.findUnique({
     where: { userId_cardId_variant: { userId: user.id, cardId, variant } },
   });
@@ -95,15 +108,10 @@ export async function addOwnedCardsAction(
   const user = await requireUser();
   const parsed = pileSchema.safeParse(items);
   if (!parsed.success) return { saved: 0, error: firstIssue(parsed.error) };
-  const known = new Set(
-    (
-      await prisma.card.findMany({
-        where: { id: { in: parsed.data.map((i) => i.cardId) } },
-        select: { id: true },
-      })
-    ).map((c) => c.id),
-  );
-  const rows = parsed.data.filter((i) => known.has(i.cardId));
+  const known = await variantsOf(parsed.data.map((i) => i.cardId));
+  const rows = parsed.data
+    .filter((i) => known.has(i.cardId))
+    .map((i) => ({ ...i, variant: toCollectionVariant(i.variant, known.get(i.cardId)!) }));
   await prisma.$transaction(
     rows.map((i) =>
       prisma.ownedCard.upsert({
@@ -391,7 +399,12 @@ export async function importCardsAction(
     string,
     { cardId: string; variant: string; quantity: number; price: number | null }
   >();
-  for (const i of parsed.data) {
+  const cardVariants = await variantsOf(parsed.data.map((i) => i.cardId));
+  for (const raw of parsed.data) {
+    const i = {
+      ...raw,
+      variant: toCollectionVariant(raw.variant, cardVariants.get(raw.cardId) ?? []),
+    };
     const k = `${i.cardId}:${i.variant}`;
     const prev = merged.get(k);
     merged.set(
@@ -551,6 +564,8 @@ export async function setWantedTargetAction(
 
 const cardPurchaseSchema = z.object({
   variant: z.enum(VARIANTS),
+  /** « attach » : prix rattaché aux exemplaires déjà dans la collection ; « new » : achat en plus. */
+  mode: z.enum(['attach', 'new']).default('new'),
   quantity: z.coerce.number().int().min(1, 'Quantité minimale : 1').max(999),
   purchasePrice: requiredPrice,
   purchasedAt: optionalDate.refine((d) => d !== null, 'Date d’achat requise'),
@@ -559,9 +574,12 @@ const cardPurchaseSchema = z.object({
 export type CardPurchaseState = { error?: string; success?: string };
 
 /**
- * Achat d'une carte à l'unité : les exemplaires sont ajoutés à la collection avec leur prix.
- * Si la variante était déjà possédée, le prix par exemplaire devient la moyenne pondérée ; des
- * exemplaires sans prix (booster, lot) comptent pour 0 €, pour que le total investi reste juste.
+ * Achat d'une carte à l'unité.
+ * - « attach » : la carte est déjà dans la collection (classeur, ajout rapide) ; le prix est
+ *   rattaché à `quantity` de ses exemplaires, sans en ajouter.
+ * - « new » : achat en plus (enchère, autre vente) ; les exemplaires sont ajoutés.
+ * Une ligne ne garde qu'un prix par exemplaire : moyenne pondérée, les exemplaires sans prix
+ * (booster, lot) comptant pour 0 €, pour que le total investi reste juste.
  */
 export async function addCardPurchaseAction(
   cardId: string,
@@ -578,30 +596,90 @@ export async function addCardPurchaseAction(
     select: { name: true, variants: true },
   });
   if (!card) return { error: 'Carte introuvable.' };
-  if (card.variants.length > 0 && !card.variants.includes(d.variant)) {
-    return { error: 'Cette variante n’existe pas pour cette carte.' };
-  }
-  const key = { userId_cardId_variant: { userId: user.id, cardId, variant: d.variant } };
+  const variant = toCollectionVariant(d.variant, card.variants);
+  const key = { userId_cardId_variant: { userId: user.id, cardId, variant } };
   const owned = await prisma.ownedCard.findUnique({ where: key });
   const before = owned?.quantity ?? 0;
-  const beforeCost = (owned?.purchasePrice ? Number(owned.purchasePrice) : 0) * before;
-  const quantity = before + d.quantity;
-  const unit = Math.round(((beforeCost + d.purchasePrice * d.quantity) / quantity) * 100) / 100;
-  await prisma.ownedCard.upsert({
-    where: key,
-    create: {
-      userId: user.id,
-      cardId,
-      variant: d.variant,
-      quantity,
-      purchasePrice: unit,
-      purchasedAt: d.purchasedAt,
-    },
-    update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt },
-  });
+  const known = owned?.purchasePrice ? Number(owned.purchasePrice) : 0;
+  const round = (n: number) => Math.round(n * 100) / 100;
+
+  if (d.mode === 'attach') {
+    if (!owned) return { error: 'Cette variante n’est pas dans votre collection.' };
+    if (d.quantity > before) return { error: `Vous n’en avez que ${before} dans la collection.` };
+    // Les exemplaires concernés prennent le prix payé, les autres gardent le leur.
+    const unit = round((d.purchasePrice * d.quantity + known * (before - d.quantity)) / before);
+    await prisma.ownedCard.update({
+      where: key,
+      data: { purchasePrice: unit, purchasedAt: d.purchasedAt },
+    });
+  } else {
+    const quantity = before + d.quantity;
+    const unit = round((known * before + d.purchasePrice * d.quantity) / quantity);
+    await prisma.ownedCard.upsert({
+      where: key,
+      create: {
+        userId: user.id,
+        cardId,
+        variant,
+        quantity,
+        purchasePrice: unit,
+        purchasedAt: d.purchasedAt,
+      },
+      update: { quantity, purchasePrice: unit, purchasedAt: d.purchasedAt },
+    });
+  }
   revalidatePath(`/cartes/${encodeURIComponent(cardId)}`);
   revalidatePath(BASE, 'layout');
   return {
-    success: `${d.quantity > 1 ? `${d.quantity} × ` : ''}${card.name} ajoutée${d.quantity > 1 ? 's' : ''} à votre collection.`,
+    success:
+      d.mode === 'attach'
+        ? `Prix rattaché à ${card.name} de votre collection.`
+        : `${d.quantity > 1 ? `${d.quantity} × ` : ''}${card.name} ajoutée${d.quantity > 1 ? 's' : ''} à votre collection.`,
   };
+}
+
+/**
+ * Réparation : achats enregistrés en « Holo » alors que la carte (tout holo) était déjà dans un
+ * classeur sous sa base. `same` : c'est le même exemplaire (on garde le plus grand nombre et le
+ * prix) ; sinon les exemplaires s'additionnent. La ligne « Holo » disparaît dans les deux cas.
+ */
+export async function mergeHoloDuplicatesAction(same: boolean, cardIds?: string[]) {
+  const user = await requireUser();
+  const holo = await prisma.ownedCard.findMany({
+    where: {
+      userId: user.id,
+      variant: 'holo',
+      ...(cardIds ? { cardId: { in: cardIds } } : {}),
+      card: { NOT: { variants: { has: 'normal' } } },
+    },
+  });
+  for (const h of holo) {
+    const base = await prisma.ownedCard.findUnique({
+      where: { userId_cardId_variant: { userId: user.id, cardId: h.cardId, variant: 'normal' } },
+    });
+    const holoCost = (h.purchasePrice ? Number(h.purchasePrice) : 0) * h.quantity;
+    const baseCost = (base?.purchasePrice ? Number(base.purchasePrice) : 0) * (base?.quantity ?? 0);
+    const quantity = !base
+      ? h.quantity
+      : same
+        ? Math.max(base.quantity, h.quantity)
+        : base.quantity + h.quantity;
+    const cost = same ? Math.max(holoCost, baseCost) : holoCost + baseCost;
+    const priced = h.purchasePrice !== null || base?.purchasePrice != null;
+    const data = {
+      quantity,
+      purchasePrice: priced ? Math.round((cost / quantity) * 100) / 100 : null,
+      purchasedAt: h.purchasedAt ?? base?.purchasedAt ?? null,
+    };
+    await prisma.$transaction([
+      prisma.ownedCard.delete({ where: { id: h.id } }),
+      prisma.ownedCard.upsert({
+        where: { userId_cardId_variant: { userId: user.id, cardId: h.cardId, variant: 'normal' } },
+        create: { userId: user.id, cardId: h.cardId, variant: 'normal', ...data },
+        update: data,
+      }),
+    ]);
+  }
+  revalidatePath(BASE, 'layout');
+  revalidatePath('/cartes', 'layout');
 }

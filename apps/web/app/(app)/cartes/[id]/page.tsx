@@ -3,7 +3,14 @@ import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { cardListingQuery, formatPercent, formatPrice, toNumber } from '@tcgwatch/shared';
+import {
+  cardListingQuery,
+  collectionVariants,
+  formatPercent,
+  formatPrice,
+  toNumber,
+  variantLabel,
+} from '@tcgwatch/shared';
 import { CardChart } from '@/components/card-chart';
 import { HeroStage } from '@/components/hero-stage';
 import { FitPage } from '@/components/fit-page';
@@ -72,11 +79,11 @@ export default async function CardPage({ params, searchParams }: Props) {
       bought.reduce((n, o) => n + o.quantity, 0)
     : null;
   const ownedBy = Object.fromEntries(owned.map((o) => [o.variant, o.quantity]));
+  // Variantes de collection : la base d'une carte tout holo est rangée sous « normal ».
+  const cardVariants = card.local?.variants ?? [];
+  const label = (v: string) => variantLabel(v, cardVariants);
   const variants = [
-    ...new Set([
-      ...(card.local?.variants.length ? card.local.variants : ['normal']),
-      ...owned.map((o) => o.variant),
-    ]),
+    ...new Set([...collectionVariants(cardVariants), ...owned.map((o) => o.variant)]),
   ].filter((v) => VARIANT_LABELS[v]);
   const period = periodOf(periode);
   const since = periodStart(period.days);
@@ -310,7 +317,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                 <ul className="space-y-1.5">
                   {variants.map((v) => (
                     <li key={v} className="flex items-center justify-between gap-2 text-sm">
-                      <span className="text-muted-foreground">{VARIANT_LABELS[v]}</span>
+                      <span className="text-muted-foreground">{label(v)}</span>
                       <span className="flex items-center gap-1">
                         <form action={adjustOwnedCardAction.bind(null, tcgdexId, -1, v)}>
                           <Button
@@ -319,7 +326,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                             variant="ghost"
                             className="size-7"
                             disabled={!ownedBy[v]}
-                            aria-label={`Retirer une ${VARIANT_LABELS[v]}`}
+                            aria-label={`Retirer une ${label(v)}`}
                           >
                             <Minus />
                           </Button>
@@ -333,7 +340,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                             size="icon"
                             variant="ghost"
                             className="size-7"
-                            aria-label={`Ajouter une ${VARIANT_LABELS[v]}`}
+                            aria-label={`Ajouter une ${label(v)}`}
                           >
                             <Plus />
                           </Button>
@@ -358,7 +365,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                           className="space-y-1"
                         >
                           <p className="text-xs font-semibold">
-                            {VARIANT_LABELS[o.variant] ?? o.variant} · {o.quantity} ex.
+                            {label(o.variant)} · {o.quantity} ex.
                             {p.price !== null && now !== null && (
                               <span
                                 className={cn(
@@ -376,7 +383,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                               name="purchasePrice"
                               inputMode="decimal"
                               placeholder="Prix payé (u.)"
-                              aria-label={`Prix payé par exemplaire (${VARIANT_LABELS[o.variant] ?? o.variant})`}
+                              aria-label={`Prix payé par exemplaire (${label(o.variant)})`}
                               defaultValue={fmt(p.price)}
                               className="h-8 min-w-0 flex-1"
                             />
@@ -402,7 +409,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                     name={card.name}
                     owned={owned.map((o) => ({
                       variant: o.variant,
-                      label: VARIANT_LABELS[o.variant] ?? o.variant,
+                      label: label(o.variant),
                       quantity: o.quantity,
                     }))}
                     suggestedPrice={toNumber(card.local.frPrice) ?? card.current?.trend ?? null}
@@ -424,7 +431,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                         return (
                           <li key={s.id} className="flex items-center gap-2 text-xs">
                             <span className="min-w-0 flex-1">
-                              {s.quantity} × {VARIANT_LABELS[s.variant] ?? s.variant} ·{' '}
+                              {s.quantity} × {label(s.variant)} ·{' '}
                               {s.soldAt.toLocaleDateString('fr-FR', { timeZone: 'UTC' })}
                               {s.saleChannel && ` · ${s.saleChannel}`}
                             </span>

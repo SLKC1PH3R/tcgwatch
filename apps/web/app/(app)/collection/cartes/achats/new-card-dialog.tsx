@@ -2,7 +2,14 @@
 
 import { ArrowLeft, BookOpen, ImageOff, Layers, Plus, Search, X } from 'lucide-react';
 import { useActionState, useEffect, useMemo, useRef, useState } from 'react';
-import { fold, formatPrice, queryWords } from '@tcgwatch/shared';
+import {
+  collectionVariants,
+  fold,
+  formatPrice,
+  queryWords,
+  toCollectionVariant,
+  variantLabel,
+} from '@tcgwatch/shared';
 import { FormError, FormSuccess } from '@/components/form-message';
 import { SafeImg } from '@/components/safe-img';
 import { Button } from '@/components/ui/button';
@@ -34,13 +41,6 @@ type Source =
   { kind: 'ext'; id: string; name: string } | { kind: 'binder'; id: string; name: string };
 type Scope = 'mine' | 'all' | 'binders';
 type CardFilter = 'all' | 'owned' | 'missing';
-
-const VARIANT_LABELS: Record<string, string> = {
-  normal: 'Normale',
-  reverse: 'Reverse',
-  holo: 'Holo',
-  firstEdition: '1re édition',
-};
 
 async function loadCards(params: Record<string, string>): Promise<CollectionCard[]> {
   const res = await fetch(`/api/collection/cartes?${new URLSearchParams(params)}`);
@@ -448,11 +448,21 @@ function PurchaseForm({
   onSaved: (card: CollectionCard, variant: string, quantity: number) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const variants = card.variants.length ? card.variants : ['normal'];
-  const [variant, setVariant] = useState(variants[0]!);
+  const variants = collectionVariants(card.variants);
+  // Exemplaires déjà possédés par variante de collection (anciennes lignes « holo » comprises).
+  const ownedOf = (v: string) =>
+    Object.entries(card.byVariant)
+      .filter(([k]) => toCollectionVariant(k, card.variants) === v)
+      .reduce((n, [, q]) => n + q, 0);
+  const [variant, setVariant] = useState(variants.find((v) => ownedOf(v) > 0) ?? variants[0]!);
+  const inCollection = ownedOf(variant);
+  const [mode, setMode] = useState<'attach' | 'new'>('attach');
+  const attach = inCollection > 0 && mode === 'attach';
   const [state, action, pending] = useActionState<CardPurchaseState, FormData>(async (prev, fd) => {
     const res = await addCardPurchaseAction(card.id, prev, fd);
-    if (res.success) onSaved(card, String(fd.get('variant')), Number(fd.get('quantity')) || 1);
+    if (res.success && fd.get('mode') !== 'attach') {
+      onSaved(card, String(fd.get('variant')), Number(fd.get('quantity')) || 1);
+    }
     return res;
   }, {});
   useEffect(() => {
@@ -498,6 +508,46 @@ function PurchaseForm({
               <X />
             </Button>
           </div>
+          {inCollection > 0 && (
+            <fieldset className="space-y-1.5 rounded-xl border p-3">
+              <legend className="px-1 text-xs font-semibold">
+                Vous avez déjà cette carte ({inCollection} ex.)
+              </legend>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="mode"
+                  value="attach"
+                  checked={mode === 'attach'}
+                  onChange={() => setMode('attach')}
+                  className="mt-1"
+                />
+                <span>
+                  Rattacher le prix à la carte de ma collection
+                  <span className="block text-xs text-muted-foreground">
+                    C’est l’exemplaire déjà rangé dans un classeur : rien n’est ajouté.
+                  </span>
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="radio"
+                  name="mode"
+                  value="new"
+                  checked={mode === 'new'}
+                  onChange={() => setMode('new')}
+                  className="mt-1"
+                />
+                <span>
+                  Achat séparé, en plus
+                  <span className="block text-xs text-muted-foreground">
+                    Un autre exemplaire (enchère, double…) : il s’ajoute à la collection.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {inCollection === 0 && <input type="hidden" name="mode" value="new" />}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="np-variant">Variante</Label>
@@ -510,15 +560,24 @@ function PurchaseForm({
               >
                 {variants.map((v) => (
                   <option key={v} value={v}>
-                    {VARIANT_LABELS[v] ?? v}
-                    {card.byVariant[v] ? ` (${card.byVariant[v]} ex.)` : ''}
+                    {variantLabel(v, card.variants)}
+                    {ownedOf(v) ? ` (${ownedOf(v)} ex.)` : ''}
                   </option>
                 ))}
               </select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="np-qty">Quantité</Label>
-              <Input id="np-qty" name="quantity" type="number" min={1} max={999} defaultValue={1} />
+              <Label htmlFor="np-qty">
+                {attach ? 'Exemplaires concernés' : 'Quantité achetée'}
+              </Label>
+              <Input
+                id="np-qty"
+                name="quantity"
+                type="number"
+                min={1}
+                max={attach ? inCollection : 999}
+                defaultValue={1}
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="np-price">Prix payé (u., €)</Label>
@@ -540,7 +599,11 @@ function PurchaseForm({
           <FormSuccess message={state.success} />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending}>
-              {pending ? 'Enregistrement…' : 'Enregistrer'}
+              {pending
+                ? 'Enregistrement…'
+                : attach
+                  ? 'Rattacher le prix'
+                  : 'Ajouter à ma collection'}
             </Button>
             {state.success && (
               <Button type="button" variant="outline" onClick={() => ref.current?.close()}>

@@ -2,6 +2,7 @@ import { Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
+import { prisma } from '@tcgwatch/db';
 import { formatDate, formatPrice, todayUtc } from '@tcgwatch/shared';
 import { FitPage } from '@/components/fit-page';
 import { PageHeader } from '@/components/page-header';
@@ -15,7 +16,7 @@ import { getCardInvestment } from '@/lib/data/card-investment';
 import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
-import { deleteCardLotAction } from '../actions';
+import { deleteCardLotAction, mergeHoloDuplicatesAction } from '../actions';
 import { LotDialog } from './lot-dialog';
 import { NewCardDialog, type PickerBinder, type PickerRelease } from './new-card-dialog';
 
@@ -52,6 +53,23 @@ export default async function CardPurchasesPage() {
     getCardReleases(),
     getBinders(user.id),
   ]);
+  // Achats enregistrés en « Holo » alors que la carte (tout holo) était déjà dans un classeur.
+  const holoLines = await prisma.ownedCard.findMany({
+    where: { userId: user.id, variant: 'holo', card: { NOT: { variants: { has: 'normal' } } } },
+    select: { cardId: true, card: { select: { name: true, localId: true } } },
+  });
+  const duplicates = holoLines.length
+    ? (
+        await prisma.ownedCard.findMany({
+          where: {
+            userId: user.id,
+            variant: 'normal',
+            cardId: { in: holoLines.map((h) => h.cardId) },
+          },
+          select: { cardId: true },
+        })
+      ).map((b) => holoLines.find((h) => h.cardId === b.cardId)!)
+    : [];
   const priceSource = parsePriceSource(jar.get(PRICE_COOKIE)?.value);
   const v = (x: { cm: number; fr: number }) => (priceSource === 'ebay' ? x.fr : x.cm);
   const releases = collection.releases.map((r) => ({ code: r.code, name: r.name }));
@@ -83,9 +101,37 @@ export default async function CardPurchasesPage() {
     <FitPage>
       <PageHeader
         title="Achats et plus-value"
-        description="Ce que vos cartes vous ont coûté face à leur valeur du jour : lots (master set, display ouvert…) couvrant des extensions, et cartes achetées à l’unité. Le prix à l’unité se saisit sur la fiche de la carte."
+        description="Ce que vos cartes vous ont coûté face à leur valeur du jour : lots (master set, display ouvert…) couvrant des extensions, et cartes achetées à l’unité. Le prix à l’unité se saisit avec « Nouvelle carte » ou sur la fiche de la carte."
         actions={<PriceSourceToggle current={priceSource} />}
       />
+      {duplicates.length > 0 && (
+        <div className="shrink-0 space-y-2 rounded-xl border border-warning/50 bg-warning/10 px-4 py-3 text-sm">
+          <p>
+            <b>
+              {duplicates.length} carte{duplicates.length > 1 ? 's' : ''} en double
+            </b>{' '}
+            : achetée{duplicates.length > 1 ? 's' : ''} en « Holo » alors qu’
+            {duplicates.length > 1 ? 'elles étaient' : 'elle était'} déjà dans vos classeurs (
+            {duplicates
+              .slice(0, 6)
+              .map((d) => `${d.card.name} ${d.card.localId}`)
+              .join(', ')}
+            {duplicates.length > 6 ? '…' : ''}).
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <form action={mergeHoloDuplicatesAction.bind(null, true, undefined)}>
+              <Button type="submit" size="sm">
+                Même carte : rattacher le prix au classeur
+              </Button>
+            </form>
+            <form action={mergeHoloDuplicatesAction.bind(null, false, undefined)}>
+              <Button type="submit" size="sm" variant="outline">
+                Exemplaires en plus : les additionner
+              </Button>
+            </form>
+          </div>
+        </div>
+      )}
       <div className="grid shrink-0 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <div className="rounded-2xl border bg-card px-4 py-3">
           <p className="text-xs font-semibold text-muted-foreground">Investi</p>
