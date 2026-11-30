@@ -25,6 +25,7 @@ import {
   Sparkles,
   Star,
   Store,
+  Truck,
   UserRound,
   Vault,
   Wallet,
@@ -375,6 +376,13 @@ export const NAV: NavEntry[] = [
             icon: Vault,
             hint: 'Valeur, plus-value, achats et reventes',
             active: exact('/collection'),
+          },
+          {
+            href: '/collection/commandes',
+            label: 'Commandes en cours',
+            icon: Truck,
+            hint: 'Précommandes et livraisons attendues',
+            active: (p) => p.startsWith('/collection/commandes'),
           },
           {
             href: '/collection/bilan',

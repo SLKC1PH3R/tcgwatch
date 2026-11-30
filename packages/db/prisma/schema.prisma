@@ -134,6 +134,7 @@ model User {
   tokens              AuthToken[]
   follows             ProductFollow[]
   collection          CollectionItem[]
+  orders              ProductOrder[]
   ownedCards          OwnedCard[]
   binders             CardBinder[]
   showcases           Showcase[]
@@ -337,6 +338,7 @@ model Product {
   listings           Listing[]
   marketPrices       MarketPrice[]
   collection         CollectionItem[]
+  orders             ProductOrder[]
   alerts             AlertEvent[]
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
@@ -680,6 +682,35 @@ model CollectionItem {
 
   @@index([productId])
   @@index([userId])
+}
+
+/// Commande ou précommande de scellé pas encore reçue : montant et livraison attendue. À la
+/// réception, elle devient une ligne de « Mon scellé » (`collectionItemId`).
+model ProductOrder {
+  id               String    @id @default(cuid())
+  userId           String
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId        String
+  product          Product   @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity         Int       @default(1)
+  unitPrice        Decimal   @db.Decimal(10, 2)
+  /// Frais de port pour toute la commande.
+  shipping         Decimal?  @db.Decimal(10, 2)
+  store            String?
+  /// Précommande (sortie à venir) plutôt que commande d'un produit déjà sorti.
+  preorder         Boolean   @default(false)
+  orderedAt        DateTime  @db.Date
+  expectedAt       DateTime? @db.Date
+  /// Expédiée : lien de suivi éventuel.
+  shippedAt        DateTime? @db.Date
+  trackingUrl      String?
+  notes            String?
+  receivedAt       DateTime?
+  collectionItemId String?
+  createdAt        DateTime  @default(now())
+
+  @@index([userId, receivedAt])
+  @@index([productId])
 }
 
 /// Prix du marché de l'occasion, un résumé par jour et par source (annonces eBay neuves, en

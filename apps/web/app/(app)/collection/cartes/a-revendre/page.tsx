@@ -80,7 +80,7 @@ export default async function ResalePage({ searchParams }: Props) {
     <FitPage>
       <PageHeader
         title="À revendre en France"
-        description="Vos cartes bien plus chères sur eBay en français que sur Cardmarket. Le prix eBay est la médiane des annonces en cours (prix demandés, pas des ventes) : vérifiez les ventes conclues avant de fixer votre prix."
+        description="Vos cartes bien plus chères sur eBay FR que sur Cardmarket. Prix eBay : médiane des annonces en cours, à vérifier sur les ventes conclues."
       />
       <Card className={cn(fitCard, 'pb-0')}>
         <CardHeader className="shrink-0 flex-wrap gap-y-3">
