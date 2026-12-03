@@ -37,6 +37,7 @@ import { ALERT_STYLE, PRODUCT_ALERT_TYPES } from '@/lib/alerts';
 import { setProductAlertMuteAction } from '../../alertes/actions';
 import { requireUser } from '@/lib/auth';
 import { ReportButton } from '@/components/report-button';
+import { SaleListingDialog } from '@/components/sale-listing-dialog';
 import { cn } from '@/lib/utils';
 import { getProduct } from '@/lib/data/products';
 import { getListingLows, type ListingLow, lowVerdict } from '@/lib/data/price-records';
@@ -182,7 +183,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                 {product.name}
               </h1>
               <ReportButton productId={product.id} subject={product.name} defaultKind="OTHER" />
-              <div className="pt-2">
+              <div className="flex flex-wrap gap-2 pt-2">
                 {product.targetPrice === null ? (
                   <Button asChild size="sm">
                     <Link href={`/produits/mes-produits?ajouter=${product.id}#ajouter`}>
@@ -196,6 +197,20 @@ export default async function ProductPage({ params, searchParams }: Props) {
                     </Link>
                   </Button>
                 )}
+                <SaleListingDialog
+                  item={{ kind: 'product', name: product.name, typeLabel }}
+                  references={[
+                    ...(history.lastMarket !== null
+                      ? [{ label: 'Cote de l’occasion', value: history.lastMarket }]
+                      : []),
+                    ...(bestPrice !== null
+                      ? [{ label: 'Meilleur prix boutique', value: bestPrice }]
+                      : []),
+                    ...(product.msrp !== null
+                      ? [{ label: 'Prix public', value: product.msrp }]
+                      : []),
+                  ]}
+                />
               </div>
             </div>
             <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-2xl border bg-border text-sm [&>*]:bg-card [&>*]:px-3.5 [&>*]:py-3">

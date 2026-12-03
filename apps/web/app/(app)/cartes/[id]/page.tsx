@@ -13,6 +13,7 @@ import {
 } from '@tcgwatch/shared';
 import { CardChart } from '@/components/card-chart';
 import { HeroStage } from '@/components/hero-stage';
+import { SaleListingDialog } from '@/components/sale-listing-dialog';
 import { FitPage } from '@/components/fit-page';
 import { FormError } from '@/components/form-message';
 import { PageHeader } from '@/components/page-header';
@@ -402,6 +403,32 @@ export default async function CardPage({ params, searchParams }: Props) {
                       );
                     })}
                   </div>
+                )}
+                {owned.length > 0 && card.local && (
+                  <SaleListingDialog
+                    item={{
+                      kind: 'card',
+                      name: card.name,
+                      number: `${card.local.localId}${card.local.release.cardCountOfficial ? `/${card.local.release.cardCountOfficial}` : ''}`,
+                      setName: card.setName,
+                      rarity: card.rarity,
+                    }}
+                    variants={owned.map((o) => ({
+                      key: o.variant,
+                      label: o.variant === 'normal' ? null : label(o.variant),
+                    }))}
+                    references={[
+                      ...(toNumber(card.local.frPrice) !== null
+                        ? [{ label: 'eBay FR', value: toNumber(card.local.frPrice)! }]
+                        : []),
+                      ...(card.current?.trend != null
+                        ? [{ label: 'Cardmarket (tendance)', value: card.current.trend }]
+                        : []),
+                      ...(card.current?.avg30 != null
+                        ? [{ label: 'Cardmarket (moyenne 30 j)', value: card.current.avg30 }]
+                        : []),
+                    ]}
+                  />
                 )}
                 {owned.length > 0 && (
                   <SellCardDialog
