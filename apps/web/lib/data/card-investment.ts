@@ -80,7 +80,7 @@ export async function getCardInvestment(userId: string) {
     })
     .sort((a, b) => b.cm - b.paid - (a.cm - a.paid));
 
-  // Cartes sans prix à l'unité : rattachées au premier lot qui couvre leur extension.
+  // Cartes sans prix à l'unité : rattachées au lot qui couvre leur extension.
   const lotRows = lots.map((l) => ({
     id: l.id,
     name: l.name,
@@ -93,6 +93,8 @@ export async function getCardInvestment(userId: string) {
     copies: 0,
     /** Cartes du lot avec un prix détaillé (détail, déjà dans le prix du lot). */
     detailed: 0,
+    /** Lots qui couvrent aussi une de ses extensions (valeur partagée au prorata du prix). */
+    sharedWith: new Set<string>(),
   }));
   const unpriced = { cm: 0, fr: 0, copies: 0 };
   for (const o of owned) {
@@ -107,17 +109,31 @@ export async function getCardInvestment(userId: string) {
       continue;
     }
     if (o.purchasePrice !== null) continue;
-    const lot = lotRows.find(
-      (l) => o.card.release.tcgdexId && l.releases.includes(o.card.release.tcgdexId),
-    );
-    const target = lot ?? unpriced;
-    target.cm += v.cm;
-    target.fr += v.fr;
-    target.copies += o.quantity;
+    const code = o.card.release.tcgdexId;
+    const covering = code ? lotRows.filter((l) => l.releases.includes(code)) : [];
+    if (covering.length === 0) {
+      unpriced.cm += v.cm;
+      unpriced.fr += v.fr;
+      unpriced.copies += o.quantity;
+      continue;
+    }
+    // Plusieurs lots sur la même extension (display, demi-display, tripack…) : impossible de
+    // savoir de quel produit sort chaque carte, la valeur est partagée au prorata du prix payé
+    // (prix du lot réparti sur ses extensions).
+    const weights = covering.map((l) => l.paid / Math.max(1, l.releases.length));
+    const totalWeight = weights.reduce((n, w) => n + w, 0);
+    covering.forEach((l, i) => {
+      const share = totalWeight > 0 ? weights[i]! / totalWeight : 1 / covering.length;
+      l.cm += v.cm * share;
+      l.fr += v.fr * share;
+      l.copies += o.quantity * share;
+      for (const other of covering) if (other !== l) l.sharedWith.add(other.id);
+    });
   }
   for (const l of lotRows) {
     l.cm = round(l.cm);
     l.fr = round(l.fr);
+    l.copies = Math.round(l.copies);
   }
 
   const sum = (rows: { paid: number; cm: number; fr: number }[]): Valued => ({
@@ -128,7 +144,10 @@ export async function getCardInvestment(userId: string) {
   const separate = singles.filter((s) => !s.lotId || !lotRows.some((l) => l.id === s.lotId));
   const covered = sum([...lotRows, ...separate]);
   return {
-    lots: lotRows,
+    lots: lotRows.map(({ sharedWith, ...l }) => ({
+      ...l,
+      sharedWith: lotRows.filter((o) => sharedWith.has(o.id)).map((o) => o.name),
+    })),
     singles,
     /** Cartes achetées à l'unité en plus des lots (comptées dans l'investi). */
     separate: sum(separate),

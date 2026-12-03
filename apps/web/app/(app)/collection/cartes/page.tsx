@@ -34,7 +34,8 @@ export default async function MyCardsPage() {
     getCardInvestment(user.id),
     getCardValueHistory(user.id),
   ]);
-  const lotOf = new Map(inv.lots.flatMap((l) => l.releases.map((c) => [c, l] as const)));
+  // Lots qui couvrent chaque extension (display, demi-display… : parfois plusieurs).
+  const lotsOf = (code: string) => inv.lots.filter((l) => l.releases.includes(code));
   const priceSource = parsePriceSource(jar.get(PRICE_COOKIE)?.value);
   after(() => refreshOwnedCardPrices().then(() => undefined));
 
@@ -161,10 +162,13 @@ export default async function MyCardsPage() {
                           )}
                         </p>
                         <SetProgressBars progress={r.progress} />
-                        {lotOf.get(r.code) && (
+                        {lotsOf(r.code).length > 0 && (
                           <p className="truncate text-[11px] text-muted-foreground">
-                            Lot « {lotOf.get(r.code)!.name} » ·{' '}
-                            {formatPrice(lotOf.get(r.code)!.paid)}
+                            {lotsOf(r.code).length > 1 ? 'Lots' : 'Lot'}{' '}
+                            {lotsOf(r.code)
+                              .map((l) => `« ${l.name} »`)
+                              .join(', ')}{' '}
+                            · {formatPrice(lotsOf(r.code).reduce((n, l) => n + l.paid, 0))}
                           </p>
                         )}
                         {r.progress.full.owned < r.progress.full.total && (

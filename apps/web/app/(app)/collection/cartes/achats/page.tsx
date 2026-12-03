@@ -223,6 +223,15 @@ export default async function CardPurchasesPage() {
                         {l.copies > 1 ? 's' : ''}
                         {l.detailed > 0 && ` dont ${l.detailed} au prix détaillé`}
                       </p>
+                      {l.sharedWith.length > 0 && (
+                        <p
+                          className="truncate text-xs text-muted-foreground"
+                          title="Impossible de savoir de quel produit sort chaque carte : la valeur de l’extension est répartie entre ces lots selon leur prix."
+                        >
+                          Valeur partagée au prorata du prix avec{' '}
+                          {l.sharedWith.map((n) => `« ${n} »`).join(', ')}
+                        </p>
+                      )}
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-sm font-semibold tabular-nums">
