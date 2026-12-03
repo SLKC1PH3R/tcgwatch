@@ -21,8 +21,8 @@ export async function latestMarketPrices(): Promise<
 
 /**
  * Cartes possédées valorisées à leur cote Cardmarket (tendance), ou au prix eBay FR (à défaut
- * la cote Cardmarket pour les cartes pas encore relevées). Sans prix d'achat saisi, une carte
- * compte pour 0 € investi : elle vient en général d'un booster déjà payé.
+ * la cote Cardmarket pour les cartes pas encore relevées). Sans prix d'achat saisi, ou déjà
+ * payée dans un lot, une carte compte pour 0 € investi (le lot est compté à part).
  */
 async function getOwnedCardLines(userId: string, source: PriceSource = 'cardmarket') {
   const owned = await prisma.ownedCard.findMany({
@@ -31,6 +31,7 @@ async function getOwnedCardLines(userId: string, source: PriceSource = 'cardmark
       cardId: true,
       quantity: true,
       purchasePrice: true,
+      lotId: true,
       createdAt: true,
       card: { select: { priceTrend: true, frPrice: true } },
     },
@@ -38,7 +39,8 @@ async function getOwnedCardLines(userId: string, source: PriceSource = 'cardmark
   return owned.map((o) => ({
     cardId: o.cardId,
     quantity: o.quantity,
-    paid: toNumber(o.purchasePrice) ?? 0,
+    // Carte déjà payée dans un lot (master set, display…) : son prix est dans celui du lot.
+    paid: o.lotId ? 0 : (toNumber(o.purchasePrice) ?? 0),
     price:
       (source === 'ebay' ? toNumber(o.card.frPrice) : null) ?? toNumber(o.card.priceTrend) ?? 0,
     /** Pas de prix FR : compté à la cote Cardmarket. */
