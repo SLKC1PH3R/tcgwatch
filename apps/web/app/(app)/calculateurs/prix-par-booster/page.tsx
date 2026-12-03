@@ -77,7 +77,7 @@ export default async function PerBoosterPage({ searchParams }: Props) {
     <FitPage>
       <PageHeader
         title="Prix par booster"
-        description="Pour une extension, le prix d’un booster selon le format acheté : la meilleure offre du jour (port compris quand il est connu), le prix public conseillé et le plus bas jamais relevé."
+        description="Le prix d’un booster selon le format acheté : meilleure offre du jour, prix public et plus bas jamais relevé."
       />
       <div className="flex shrink-0 gap-1.5 overflow-x-auto pb-1">
         {releases.map((r) => (
@@ -133,7 +133,7 @@ export default async function PerBoosterPage({ searchParams }: Props) {
                       </p>
                     </div>
                   </Link>
-                  <div className="w-36 text-right text-xs text-muted-foreground tabular-nums">
+                  <div className="w-44 text-right text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                     {extra?.msrpPer != null && (
                       <p>
                         Prix public {formatPrice(extra.msrpPer)}

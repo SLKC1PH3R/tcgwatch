@@ -37,7 +37,7 @@ export default async function StockOutsPage({ searchParams }: Props) {
     <FitPage>
       <PageHeader
         title="Ruptures en cours"
-        description="Produits achetables ces derniers jours et désormais épuisés dans au moins deux boutiques suivies. Une rupture large précède souvent une hausse sur le marché de l’occasion."
+        description="Produits épuisés d’un coup dans plusieurs boutiques : souvent le signe d’une hausse à venir sur l’occasion."
       />
       <Card className={cn(fitCard, 'pb-0')}>
         <CardHeader className="shrink-0 flex-wrap gap-y-3">

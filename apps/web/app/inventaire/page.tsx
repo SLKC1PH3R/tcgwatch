@@ -42,7 +42,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       <style>{`
         @page { size: A4; margin: 14mm 12mm; }
         @media print {
-          html, body { background: #fff !important; color-scheme: light; }
+          html, body { background: #fff !important; color-scheme: light !important; }
           .inventory { font-size: 10.5px; min-height: 0; }
           .inventory table { break-inside: auto; }
           .inventory tr { break-inside: avoid; }
