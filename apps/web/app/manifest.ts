@@ -21,6 +21,7 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     shortcuts: [
+      { name: 'Aperçu', url: '/apercu' },
       { name: 'Retours en stock', url: '/retours-en-stock' },
       { name: 'Alertes', url: '/alertes' },
       { name: 'Scanner une carte', url: '/collection/cartes/scanner' },

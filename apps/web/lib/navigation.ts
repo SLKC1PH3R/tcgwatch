@@ -9,6 +9,7 @@ import {
   FileText,
   FileUp,
   FlaskConical,
+  Gauge,
   GraduationCap,
   HandCoins,
   Layers,
@@ -321,8 +322,21 @@ export const NAV: NavEntry[] = [
     icon: UserRound,
     match: (p) =>
       p.startsWith('/profil') ||
+      p === '/apercu' ||
       (p.startsWith('/collection') && !CARD_ADD_PAGES.some((h) => p.startsWith(h))),
     groups: [
+      {
+        label: 'En bref',
+        items: [
+          {
+            href: '/apercu',
+            label: 'Aperçu',
+            icon: Gauge,
+            hint: 'Valeur, alertes et livraison en un coup d’œil',
+            active: exact('/apercu'),
+          },
+        ],
+      },
       {
         label: 'Ma collection de cartes',
         items: [

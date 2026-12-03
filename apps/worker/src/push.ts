@@ -42,7 +42,12 @@ export class PushSender {
   /** Envoie à tous les appareils de l'utilisateur ; renvoie le nombre d'envois réussis. */
   async sendToUser(userId: string, n: Notification & { dedupeKey?: string }): Promise<number> {
     const devices = await prisma.pushSubscription.findMany({ where: { userId } });
-    const payload = JSON.stringify(toPushPayload(n));
+    if (devices.length === 0) return 0;
+    // Alertes pas encore vues : pastille sur l'icône de l'appli installée.
+    const unread = await prisma.alertEvent
+      .count({ where: { userId, acknowledged: false } })
+      .catch(() => undefined);
+    const payload = JSON.stringify({ ...toPushPayload(n), unread });
     let ok = 0;
     for (const d of devices) {
       try {

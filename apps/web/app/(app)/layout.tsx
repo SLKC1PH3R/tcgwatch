@@ -5,6 +5,7 @@ import { cookies } from 'next/headers';
 import { prisma } from '@tcgwatch/db';
 import { Button } from '@/components/ui/button';
 import { requireUser } from '@/lib/auth';
+import { AppBadge } from '@/components/app-badge';
 import { BrandLogo } from '@/components/brand-logo';
 import { BottomTabs } from '@/components/bottom-tabs';
 import { InstallAppButton } from '@/components/install-app';
@@ -34,6 +35,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // sur un écran assez grand : en-tête + contenu, sans défilement de la page.
     <div className="flex min-h-dvh flex-col fit:has-[[data-fit-screen]]:h-dvh">
       <header className="sticky top-0 z-20 border-b border-border/60 bg-background/80 backdrop-blur-md">
+        <AppBadge unread={unread} />
         {/* Pleine largeur : logo à gauche, menu centré, recherche et compte à droite.
             Les colonnes latérales ne descendent jamais sous leur contenu : faute de place,
             le menu se décale un peu plutôt que de déborder. */}
