@@ -254,6 +254,23 @@ export default async function CollectorPage({ params }: Props) {
         </Section>
       )}
 
+      {(p.wanted.length > 0 || p.doubles.length > 0) && (
+        <Link
+          href={`/collectionneur/${slug}/echanges`}
+          className="flex items-center justify-between gap-3 rounded-xl border bg-card px-5 py-4 transition-colors hover:bg-accent"
+        >
+          <span>
+            <span className="block font-semibold">Échanger avec {p.name}</span>
+            <span className="block text-sm text-muted-foreground">
+              Doubles et cartes cherchées sur une seule page, avec une liste à copier.
+            </span>
+          </span>
+          <span aria-hidden style={{ color: accentColor(p.accent) }}>
+            →
+          </span>
+        </Link>
+      )}
+
       {p.wanted.length > 0 && (
         <Section title="Je cherche" count={p.wanted.length}>
           <ShowcaseList items={p.wanted} />
