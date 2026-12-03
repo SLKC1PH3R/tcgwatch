@@ -39,6 +39,7 @@ import { requireUser } from '@/lib/auth';
 import { ReportButton } from '@/components/report-button';
 import { cn } from '@/lib/utils';
 import { getProduct } from '@/lib/data/products';
+import { getListingLows, type ListingLow, lowVerdict } from '@/lib/data/price-records';
 import { getChaseIndicator, getFormatComparison, getProductExtension } from '@/lib/data/release';
 import { setProductTargetAction } from '../actions';
 
@@ -72,7 +73,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
     product.listings.find((l) => l.id === product.best?.listingId)?.lastCheckedAt ?? null;
   const extension = await getProductExtension(product.id);
   const showChase = product.type === 'DISPLAY' || product.type === 'ETB';
-  const [history, alerts, retailers, formats, chase] = await Promise.all([
+  const [history, alerts, retailers, formats, chase, lows] = await Promise.all([
     getPriceHistory(id, period.days, user.id),
     prisma.alertEvent.findMany({
       where: { productId: id, userId: user.id },
@@ -86,7 +87,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
     }),
     extension ? getFormatComparison(extension) : Promise.resolve([]),
     extension && showChase ? getChaseIndicator(extension.id, period.days) : Promise.resolve(null),
+    getListingLows(product.listings.map((l) => l.id)),
   ]);
+  // Plus bas historique, toutes boutiques : une « promo » n'en est une que près de ce prix.
+  const allTimeLow = [...lows.entries()].reduce<{
+    price: number;
+    date: Date;
+    retailer: string;
+  } | null>((best, [id, low]) => {
+    if (best && best.price <= low.price) return best;
+    const l = product.listings.find((x) => x.id === id);
+    return l ? { ...low, retailer: l.retailerName } : best;
+  }, null);
 
   // Recherche du produit sur les sites de l'annuaire où il n'est pas encore suivi.
   const followed = new Set(product.listings.map((l) => l.retailerId));
@@ -379,6 +391,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
                   label: `Revendeurs · ${sortedListings.length}`,
                   content: (
                     <>
+                      {allTimeLow && (
+                        <p className="mb-2 text-xs text-muted-foreground">
+                          Plus bas jamais relevé :{' '}
+                          <b className="text-foreground">{formatPrice(allTimeLow.price)}</b> chez{' '}
+                          {allTimeLow.retailer} le {formatDate(allTimeLow.date)} (hors port).
+                          {bestPrice !== null &&
+                            product.best &&
+                            (product.best.price <= allTimeLow.price * 1.001
+                              ? ' Le meilleur prix du jour est à ce niveau : vraie bonne affaire.'
+                              : ` Meilleur prix du jour ${formatPercent(product.best.price / allTimeLow.price - 1)} au-dessus.`)}
+                        </p>
+                      )}
                       {sortedListings.length === 0 ? (
                         <p className="text-sm text-muted-foreground">
                           Aucune fiche suivie pour ce produit.
@@ -421,6 +445,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
                                       {formatPrice(l.price)} + port
                                     </span>
                                   )}
+                                  <LowLine price={l.price} low={lows.get(l.id)} />
                                 </td>
                                 <td className="py-3 pl-3 text-right whitespace-nowrap">
                                   <Button
@@ -899,5 +924,24 @@ function Meta({ label, value, mono }: { label: string; value: string | null; mon
         {value ?? '—'}
       </dd>
     </div>
+  );
+}
+
+/** Sous le prix d'une boutique : son plus bas historique, ou « record ». */
+function LowLine({ price, low }: { price: number | null; low: ListingLow | undefined }) {
+  const v = lowVerdict(price, low);
+  if (!v || !low) return null;
+  return (
+    <span
+      className={cn(
+        'block font-sans text-xs font-normal',
+        v.record ? 'font-semibold text-success' : 'text-muted-foreground',
+      )}
+      title={`Plus bas relevé dans cette boutique : ${formatPrice(low.price)} le ${formatDate(low.date)}`}
+    >
+      {v.record
+        ? 'au plus bas historique'
+        : `plus bas ${formatPrice(low.price)}${v.near ? '' : ` · +${Math.round(v.gap * 100)} %`}`}
+    </span>
   );
 }
