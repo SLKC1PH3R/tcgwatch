@@ -111,6 +111,9 @@ export default async function CollectionPage({ searchParams }: Props) {
               <a href="/api/collection/export">Exporter CSV</a>
             </Button>
             <Button asChild variant="outline">
+              <Link href="/inventaire">Inventaire PDF</Link>
+            </Button>
+            <Button asChild variant="outline">
               <Link href="/collection/bilan">Bilan des reventes</Link>
             </Button>
             <AddPurchaseDialog products={products} today={today} />
