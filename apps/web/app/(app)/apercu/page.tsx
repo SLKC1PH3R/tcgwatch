@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
+import { cookies } from 'next/headers';
 import Link from 'next/link';
 import { prisma } from '@tcgwatch/db';
 import { formatDate, formatPercent, formatPrice } from '@tcgwatch/shared';
 import { getEnv } from '@tcgwatch/shared/env';
+import { PriceSourceToggle } from '@/components/price-source-toggle';
 import { Sparkline } from '@/components/sparkline';
 import { Card, CardContent } from '@/components/ui/card';
 import { ago, ALERT_STYLE } from '@/lib/alerts';
 import { requireUser } from '@/lib/auth';
 import { getCollection, getCollectionHistory } from '@/lib/data/collection';
+import { PRICE_COOKIE, parsePriceSource } from '@/lib/price-source';
 import { cn } from '@/lib/utils';
 
 export const metadata: Metadata = { title: 'Aperçu' };
@@ -22,9 +25,10 @@ const currentTime = () => new Date();
 export default async function GlancePage() {
   const user = await requireUser();
   const now = currentTime();
+  const source = parsePriceSource((await cookies()).get(PRICE_COOKIE)?.value);
   const [collection, history, alerts, order] = await Promise.all([
-    getCollection(user.id),
-    getCollectionHistory(user.id, 30),
+    getCollection(user.id, source),
+    getCollectionHistory(user.id, 30, source),
     prisma.alertEvent.findMany({
       where: { userId: user.id, muted: false },
       orderBy: { createdAt: 'desc' },
@@ -41,13 +45,18 @@ export default async function GlancePage() {
   const v = collection.valuation;
   const values = history.map((p) => p.value);
   const first = values[0] ?? null;
-  const change = first && v.estimatedValue ? v.estimatedValue / first - 1 : null;
+  // Évolution lue sur la même courbe que le graphique (premier et dernier point).
+  const last = values.at(-1) ?? null;
+  const change = first && last !== null && values.length > 1 ? last / first - 1 : null;
 
   return (
     <div className="mx-auto max-w-md space-y-4">
       <Card className="py-0">
         <CardContent className="space-y-3 px-5 py-5">
-          <p className="label-mono text-muted-foreground">Ma collection</p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="label-mono text-muted-foreground">Ma collection</p>
+            <PriceSourceToggle current={source} />
+          </div>
           <p className="font-display text-4xl font-black tabular-nums">
             {formatPrice(v.estimatedValue)}
           </p>
@@ -64,7 +73,8 @@ export default async function GlancePage() {
           </p>
           {values.length > 1 && <Sparkline values={values} width={320} height={48} />}
           <p className="text-xs text-muted-foreground">
-            Scellé {formatPrice(v.sealed.estimatedValue)} · cartes {formatPrice(v.cards.value)}
+            Scellé {formatPrice(v.sealed.estimatedValue)} · cartes {formatPrice(v.cards.value)}{' '}
+            {source === 'ebay' ? '(prix eBay FR, à défaut cote Cardmarket)' : '(cote Cardmarket)'}
           </p>
         </CardContent>
       </Card>
