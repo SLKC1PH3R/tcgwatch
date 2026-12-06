@@ -7,9 +7,10 @@ import { useEffect, useRef, useState } from 'react';
 import { NAV, isLinkActive, type NavEntry, type NavGroup } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
+// Libellés en texte normal, bien contrastés, sans icône : le menu reste lisible et léger.
 const pill =
-  'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 font-mono text-[11.5px] font-medium tracking-[0.12em] text-muted-foreground uppercase transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
-const pillActive = 'bg-ink text-ink-foreground hover:bg-ink hover:text-ink-foreground';
+  'flex h-10 shrink-0 items-center gap-1 rounded-xl px-3 text-[14.5px] font-medium text-foreground/75 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring';
+const pillActive = 'bg-accent font-semibold text-foreground';
 
 /** Menu principal (ordinateur) : liens directs et sous-menus déroulants. */
 export function MainNav() {
@@ -59,7 +60,7 @@ export function MainNav() {
     <nav
       ref={navRef}
       aria-label="Navigation principale"
-      className="flex w-fit max-w-full flex-wrap gap-1 rounded-full border bg-popover p-1"
+      className="flex w-fit max-w-full flex-wrap gap-0.5"
     >
       {NAV.map((entry, index) => {
         const active = entry.match(path);
@@ -71,7 +72,6 @@ export function MainNav() {
               aria-current={active ? 'page' : undefined}
               className={cn(pill, active && pillActive)}
             >
-              <entry.icon aria-hidden className="size-4" />
               {entry.label}
             </Link>
           );
@@ -99,9 +99,8 @@ export function MainNav() {
                   document.querySelector<HTMLAnchorElement>(`#${panelId} a`)?.focus(),
                 );
               }}
-              className={cn(pill, 'cursor-pointer', active && pillActive)}
+              className={cn(pill, 'cursor-pointer', (active || isOpen) && pillActive)}
             >
-              <entry.icon aria-hidden className="size-4" />
               {entry.label}
               <ChevronDown
                 aria-hidden
@@ -189,9 +188,7 @@ function MenuGroup({
   return (
     <div className="flex flex-col gap-0.5">
       {group.label && (
-        <span className="px-3 pt-1.5 pb-0.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          {group.label}
-        </span>
+        <span className="px-3 pt-1.5 pb-0.5 text-xs font-semibold text-primary">{group.label}</span>
       )}
       <ul className={cn(group.compact ? 'grid grid-cols-2 gap-0.5 px-1' : 'flex flex-col')}>
         {group.items.map((link) => {
