@@ -65,7 +65,7 @@ export interface NavGroup {
 }
 
 /** Les trois grandes catégories du menu, dans l'ordre. */
-export const NAV_SECTIONS = ['Mon espace', 'Pokédex', 'Acheter'] as const;
+export const NAV_SECTIONS = ['Mon espace', 'Pokédex', 'Stocks'] as const;
 export type NavSection = (typeof NAV_SECTIONS)[number];
 
 export interface NavEntry {
@@ -318,7 +318,7 @@ export const NAV: NavEntry[] = [
   },
   {
     label: 'Produits scellés',
-    section: 'Acheter',
+    section: 'Stocks',
     icon: Package,
     match: (p) =>
       (p.startsWith('/produits') && !p.startsWith('/produits/prix')) ||
@@ -369,7 +369,7 @@ export const NAV: NavEntry[] = [
   },
   {
     label: 'Marché',
-    section: 'Acheter',
+    section: 'Stocks',
     icon: ChartLine,
     match: (p) => p.startsWith('/marche') || p.startsWith('/produits/prix'),
     groups: [
@@ -422,7 +422,7 @@ export const NAV: NavEntry[] = [
   },
   {
     label: 'Outils',
-    section: 'Acheter',
+    section: 'Stocks',
     icon: Wrench,
     match: (p) => p.startsWith('/revendeurs') || p.startsWith('/calculateurs'),
     groups: [

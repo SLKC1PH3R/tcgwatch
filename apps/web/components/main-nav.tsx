@@ -64,7 +64,7 @@ export function MainNav() {
     >
       {NAV.map((entry, index) => {
         const active = entry.match(path);
-        // Trait fin entre les trois grandes catégories (Mon espace, Pokédex, Acheter).
+        // Trait fin entre les trois grandes catégories (Mon espace, Pokédex, Stocks).
         const divider =
           index > 0 && NAV[index - 1]!.section !== entry.section ? (
             <span
