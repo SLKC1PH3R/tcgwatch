@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { NAV, isLinkActive, type NavEntry, type NavGroup } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 
@@ -64,59 +64,72 @@ export function MainNav() {
     >
       {NAV.map((entry, index) => {
         const active = entry.match(path);
+        // Trait fin entre les trois grandes catégories (Mon espace, Explorer, Acheter).
+        const divider =
+          index > 0 && NAV[index - 1]!.section !== entry.section ? (
+            <span
+              aria-hidden
+              title={entry.section}
+              className="mx-2 h-6 w-px self-center bg-border"
+            />
+          ) : null;
         if (!entry.groups) {
           return (
-            <Link
-              key={entry.label}
-              href={entry.href!}
-              aria-current={active ? 'page' : undefined}
-              className={cn(pill, active && pillActive)}
-            >
-              {entry.label}
-            </Link>
+            <Fragment key={entry.label}>
+              {divider}
+              <Link
+                href={entry.href!}
+                aria-current={active ? 'page' : undefined}
+                className={cn(pill, active && pillActive)}
+              >
+                {entry.label}
+              </Link>
+            </Fragment>
           );
         }
         const isOpen = open === entry.label;
         const panelId = `menu-${index}`;
         return (
-          <div
-            key={entry.label}
-            className="relative"
-            onPointerEnter={hoverOpen(entry.label)}
-            onPointerLeave={hoverClose}
-          >
-            <button
-              type="button"
-              data-menu={entry.label}
-              aria-expanded={isOpen}
-              aria-controls={panelId}
-              onClick={() => setOpen(isOpen ? null : entry.label)}
-              onKeyDown={(e) => {
-                if (e.key !== 'ArrowDown') return;
-                e.preventDefault();
-                setOpen(entry.label);
-                requestAnimationFrame(() =>
-                  document.querySelector<HTMLAnchorElement>(`#${panelId} a`)?.focus(),
-                );
-              }}
-              className={cn(pill, 'cursor-pointer', (active || isOpen) && pillActive)}
+          <Fragment key={entry.label}>
+            {divider}
+            <div
+              className="relative"
+              onPointerEnter={hoverOpen(entry.label)}
+              onPointerLeave={hoverClose}
             >
-              {entry.label}
-              <ChevronDown
-                aria-hidden
-                className={cn('size-3.5 opacity-70 transition-transform', isOpen && 'rotate-180')}
-              />
-            </button>
-            {isOpen && (
-              <MenuPanel
-                id={panelId}
-                entry={entry}
-                align={index >= NAV.length - 2 ? 'end' : 'start'}
-                path={path}
-                params={params}
-              />
-            )}
-          </div>
+              <button
+                type="button"
+                data-menu={entry.label}
+                aria-expanded={isOpen}
+                aria-controls={panelId}
+                onClick={() => setOpen(isOpen ? null : entry.label)}
+                onKeyDown={(e) => {
+                  if (e.key !== 'ArrowDown') return;
+                  e.preventDefault();
+                  setOpen(entry.label);
+                  requestAnimationFrame(() =>
+                    document.querySelector<HTMLAnchorElement>(`#${panelId} a`)?.focus(),
+                  );
+                }}
+                className={cn(pill, 'cursor-pointer', (active || isOpen) && pillActive)}
+              >
+                {entry.label}
+                <ChevronDown
+                  aria-hidden
+                  className={cn('size-3.5 opacity-70 transition-transform', isOpen && 'rotate-180')}
+                />
+              </button>
+              {isOpen && (
+                <MenuPanel
+                  id={panelId}
+                  entry={entry}
+                  align={index >= NAV.length - 2 ? 'end' : 'start'}
+                  path={path}
+                  params={params}
+                />
+              )}
+            </div>
+          </Fragment>
         );
       })}
     </nav>

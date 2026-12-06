@@ -3,7 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
 import { NAV, isLinkActive } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -44,26 +44,41 @@ export function SideNav({ className, footer }: { className?: string; footer?: Re
       <nav aria-label="Navigation principale" className="flex flex-col gap-1">
         {NAV.map((entry, i) => {
           const active = entry.match(path);
-          if (!entry.groups) {
-            return (
-              <Link
-                key={entry.label}
-                href={entry.href!}
-                aria-current={active ? 'page' : undefined}
+          // Titre de la grande catégorie avant sa première rubrique.
+          const heading =
+            i === 0 || NAV[i - 1]!.section !== entry.section ? (
+              <span
                 className={cn(
-                  'flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
-                  active && 'bg-accent font-semibold text-foreground',
+                  'px-3 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase',
+                  i > 0 && 'mt-3',
                 )}
               >
-                <entry.icon aria-hidden className="size-4.5 text-muted-foreground" />
-                {entry.label}
-              </Link>
+                {entry.section}
+              </span>
+            ) : null;
+          if (!entry.groups) {
+            return (
+              <Fragment key={entry.label}>
+                {heading}
+                <Link
+                  href={entry.href!}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'flex h-10 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
+                    active && 'bg-accent font-semibold text-foreground',
+                  )}
+                >
+                  <entry.icon aria-hidden className="size-4.5 text-muted-foreground" />
+                  {entry.label}
+                </Link>
+              </Fragment>
             );
           }
           const isOpen = open.has(entry.label);
           const panelId = `side-${i}`;
           return (
             <div key={entry.label} className="flex flex-col">
+              {heading}
               <button
                 type="button"
                 aria-expanded={isOpen}

@@ -78,11 +78,24 @@ export function MobileNav({ footer }: { footer?: React.ReactNode }) {
             </div>
             <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 py-4">
               <ul className="flex flex-col gap-1">
-                {NAV.map(({ label, icon: Icon, href, match, groups }) => {
+                {NAV.map(({ label, section, icon: Icon, href, match, groups }, index) => {
                   const active = match(path);
+                  // Titre de la grande catégorie avant sa première rubrique.
+                  const heading =
+                    index === 0 || NAV[index - 1]!.section !== section ? (
+                      <span
+                        className={cn(
+                          'block px-3 pb-1 text-xs font-semibold text-primary',
+                          index > 0 && 'mt-3 border-t border-border/60 pt-4',
+                        )}
+                      >
+                        {section}
+                      </span>
+                    ) : null;
                   if (!groups) {
                     return (
                       <li key={label}>
+                        {heading}
                         <Link
                           href={href!}
                           aria-current={active ? 'page' : undefined}
@@ -99,6 +112,7 @@ export function MobileNav({ footer }: { footer?: React.ReactNode }) {
                   }
                   return (
                     <li key={label}>
+                      {heading}
                       <details open={active} className="group rounded-xl open:bg-card">
                         <summary
                           className={cn(
