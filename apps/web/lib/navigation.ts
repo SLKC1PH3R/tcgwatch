@@ -94,7 +94,7 @@ export const NAV: NavEntry[] = [
     match: (p) => p.startsWith('/calendrier'),
   },
   {
-    label: 'Scellé',
+    label: 'Produits scellés',
     icon: Package,
     match: (p) =>
       (p.startsWith('/produits') && !p.startsWith('/produits/prix')) ||

@@ -57,25 +57,25 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             className={cn(
               'flex w-full flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 sm:gap-x-5 md:px-8 md:py-4',
               !side &&
-                '2xl:grid 2xl:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
+                'min-[1900px]:grid min-[1900px]:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)]',
             )}
           >
             <Link
               href="/"
               aria-label="TCGWatch, accueil"
-              className={cn('2xl:justify-self-start', side && 'lg:hidden')}
+              className={cn('min-[1900px]:justify-self-start', side && 'lg:hidden')}
             >
               <BrandLogo compact />
             </Link>
             {/* Menu ordinateur ; sur mobile, il s'ouvre en plein écran depuis le bouton Menu. */}
             {!side && (
-              <div className="order-last hidden w-full lg:block 2xl:order-none 2xl:w-auto">
+              <div className="order-last hidden w-full min-[1900px]:order-none min-[1900px]:w-auto lg:block">
                 <Suspense>
                   <MainNav />
                 </Suspense>
               </div>
             )}
-            <div className="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2 2xl:justify-self-end">
+            <div className="ml-auto flex min-w-0 items-center gap-1.5 min-[1900px]:justify-self-end sm:gap-2">
               <Suspense>
                 <SearchBox className="w-32 sm:w-56 xl:w-48 2xl:w-56" />
               </Suspense>
