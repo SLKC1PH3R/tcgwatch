@@ -65,7 +65,7 @@ export interface NavGroup {
 }
 
 /** Les trois grandes catégories du menu, dans l'ordre. */
-export const NAV_SECTIONS = ['Mon espace', 'Explorer', 'Acheter'] as const;
+export const NAV_SECTIONS = ['Mon espace', 'Pokédex', 'Acheter'] as const;
 export type NavSection = (typeof NAV_SECTIONS)[number];
 
 export interface NavEntry {
@@ -239,7 +239,7 @@ export const NAV: NavEntry[] = [
   },
   {
     label: 'Encyclopédie',
-    section: 'Explorer',
+    section: 'Pokédex',
     icon: BookOpen,
     match: (p) =>
       ['/series', '/extensions', '/cartes', '/guides', '/methode'].some((h) => p.startsWith(h)),
@@ -284,7 +284,7 @@ export const NAV: NavEntry[] = [
   },
   {
     label: 'Cartes',
-    section: 'Explorer',
+    section: 'Pokédex',
     icon: Layers,
     match: (p) => CARD_ADD_PAGES.some((h) => p.startsWith(h)),
     groups: [
