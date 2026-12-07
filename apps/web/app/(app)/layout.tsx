@@ -18,7 +18,7 @@ import { parseTheme } from '@/lib/theme';
 import { PageTrail } from '@/components/page-trail';
 import { SearchBox } from '@/components/search-box';
 import { SideNav } from '@/components/side-nav';
-import { MENU_COOKIE, parseMenuLayout } from '@/lib/menu-layout';
+import { MENU_COOKIE, MENU_RAIL_COOKIE, parseMenuLayout } from '@/lib/menu-layout';
 import { cn } from '@/lib/utils';
 import { logoutAction } from '../(auth)/actions';
 
@@ -42,7 +42,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <div className={cn(side && 'lg:flex')}>
       {side && (
         <Suspense>
-          <SideNav className="hidden lg:flex" />
+          <SideNav
+            className="hidden lg:flex"
+            initialCollapsed={jar.get(MENU_RAIL_COOKIE)?.value === '1'}
+          />
         </Suspense>
       )}
       {/* Une page qui porte data-fit-screen (l'accueil) occupe exactement la hauteur de l'écran

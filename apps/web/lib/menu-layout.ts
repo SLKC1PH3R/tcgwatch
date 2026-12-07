@@ -7,3 +7,6 @@ export const MENU_COOKIE = 'menu';
 export function parseMenuLayout(value: string | undefined): MenuLayout {
   return value === 'side' ? 'side' : 'top';
 }
+
+/** Menu latéral replié en colonne d'icônes (« 1 ») ou déplié. */
+export const MENU_RAIL_COOKIE = 'menu-replie';
