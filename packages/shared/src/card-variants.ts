@@ -9,7 +9,16 @@ export const VARIANT_NAMES: Record<string, string> = {
   reverse: 'Reverse',
   holo: 'Holo',
   firstEdition: '1re édition',
+  stamp: 'Tampon',
 };
+
+/**
+ * Exemplaire « classique » pour le Full Set : ni reverse, ni version à tampon (promo vendue à
+ * part, comme « Quel est ton préféré ? »).
+ */
+export function isClassicVariant(variant: string): boolean {
+  return variant !== 'reverse' && variant !== 'stamp';
+}
 
 /** La carte n'existe qu'en holo (pas de version normale) : sa base s'affiche « Holo ». */
 export function holoBase(cardVariants: readonly string[]): boolean {

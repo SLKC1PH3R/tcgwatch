@@ -1,3 +1,4 @@
+import { isClassicVariant } from '@tcgwatch/shared';
 import type { CollectionCard } from '@/lib/data/card-collection';
 
 /**
@@ -21,9 +22,9 @@ type SetCard = Pick<CollectionCard, 'variants' | 'byVariant'>;
 export const hasReverseSlot = (c: Pick<CollectionCard, 'variants'>) =>
   c.variants.includes('reverse');
 
-/** Exemplaires classiques : toutes les variantes sauf la reverse. */
+/** Exemplaires classiques : toutes les variantes sauf la reverse et la version à tampon. */
 export const classicCopies = (c: SetCard) =>
-  Object.entries(c.byVariant).reduce((n, [v, q]) => (v === 'reverse' ? n : n + q), 0);
+  Object.entries(c.byVariant).reduce((n, [v, q]) => (isClassicVariant(v) ? n + q : n), 0);
 
 export const reverseCopies = (c: SetCard) => c.byVariant.reverse ?? 0;
 

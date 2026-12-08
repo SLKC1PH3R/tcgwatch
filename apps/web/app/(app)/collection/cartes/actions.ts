@@ -30,7 +30,7 @@ async function variantsOf(cardIds: string[]): Promise<Map<string, string[]>> {
   });
   return new Map(cards.map((c) => [c.id, c.variants]));
 }
-const VARIANTS = ['normal', 'reverse', 'holo', 'firstEdition'] as const;
+const VARIANTS = ['normal', 'reverse', 'holo', 'firstEdition', 'stamp'] as const;
 
 // ─── Ajout rapide / quantités ────────────────────────────
 
@@ -822,7 +822,9 @@ export async function watchMissingCardsAction(code: string, formData: FormData) 
     where: {
       releaseId: release.id,
       priceTrend: { gt: 0 },
-      owned: { none: { userId: user.id, quantity: { gt: 0 }, variant: { not: 'reverse' } } },
+      owned: {
+        none: { userId: user.id, quantity: { gt: 0 }, variant: { notIn: ['reverse', 'stamp'] } },
+      },
     },
     select: { id: true, priceTrend: true },
   });

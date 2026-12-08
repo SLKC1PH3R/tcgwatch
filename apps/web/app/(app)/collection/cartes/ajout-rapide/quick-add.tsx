@@ -14,7 +14,8 @@ import { fitCard, fitScroll } from '@/lib/fit';
 import { cn } from '@/lib/utils';
 import { saveQuickAddAction } from '../actions';
 
-type Variant = 'normal' | 'reverse';
+type Variant = 'normal' | 'reverse' | 'stamp';
+const VARIANTS = ['normal', 'reverse', 'stamp'] as const;
 type Counts = Record<Variant, Record<string, number>>;
 const FILTERS = [
   { key: 'toutes', label: 'Toutes' },
@@ -25,7 +26,10 @@ const FILTERS = [
 const initial = (cards: CollectionCard[]): Counts => ({
   normal: Object.fromEntries(cards.map((c) => [c.id, c.byVariant.normal ?? 0])),
   reverse: Object.fromEntries(cards.map((c) => [c.id, c.byVariant.reverse ?? 0])),
+  stamp: Object.fromEntries(cards.map((c) => [c.id, c.byVariant.stamp ?? 0])),
 });
+/** Version à tampon vendue à part (« Quel est ton préféré ? »…). */
+const hasStamp = (c: CollectionCard) => c.variants.includes('stamp');
 
 export function QuickAdd({
   code,
@@ -41,7 +45,7 @@ export function QuickAdd({
 }) {
   const [saved, setSaved] = useState<Counts>(() => initial(cards));
   const [counts, setCounts] = useState<Counts>(() => initial(cards));
-  const hasReverses = useMemo(() => cards.some(hasReverseSlot), [cards]);
+  const hasReverses = useMemo(() => cards.some((c) => hasReverseSlot(c) || hasStamp(c)), [cards]);
   const [mode, setModeState] = useState<SetMode>(hasReverses ? initialMode : 'full');
   const setMode = (m: SetMode) => {
     setModeState(m);
@@ -57,26 +61,27 @@ export function QuickAdd({
   const [pending, startTransition] = useTransition();
 
   const changed = useMemo(() => {
-    const out: Record<Variant, Record<string, number>> = { normal: {}, reverse: {} };
-    for (const v of ['normal', 'reverse'] as const) {
+    const out: Record<Variant, Record<string, number>> = { normal: {}, reverse: {}, stamp: {} };
+    for (const v of VARIANTS) {
       for (const id of Object.keys(counts[v])) {
         if (counts[v][id] !== saved[v][id]) out[v][id] = counts[v][id]!;
       }
     }
     return out;
   }, [counts, saved]);
-  const changes = Object.keys(changed.normal).length + Object.keys(changed.reverse).length;
-  const total = (id: string) => (counts.normal[id] ?? 0) + (counts.reverse[id] ?? 0);
+  const changes = VARIANTS.reduce((n, v) => n + Object.keys(changed[v]).length, 0);
   const groups = useMemo(() => rarityCounts(cards), [cards]);
-  // Full Set : une case par carte ; Master Set : la reverse suit la carte classique.
+  // Full Set : une case par carte ; Master Set : la reverse (et la version à tampon) suit la
+  // carte classique.
   const entries = filterCards(cards, { rarities, reverse: false, owned: 'toutes' }).flatMap(
     (card) =>
-      mode === 'master' && hasReverseSlot(card)
+      mode === 'master'
         ? [
-            { card, v: 'normal' as const },
-            { card, v: 'reverse' as const },
+            { card, v: 'normal' as Variant },
+            ...(hasReverseSlot(card) ? [{ card, v: 'reverse' as Variant }] : []),
+            ...(hasStamp(card) ? [{ card, v: 'stamp' as Variant }] : []),
           ]
-        : [{ card, v: 'normal' as const }],
+        : [{ card, v: 'normal' as Variant }],
   );
   const shown = entries.filter(({ card, v }) => {
     const n = counts[v][card.id] ?? 0;
@@ -101,14 +106,14 @@ export function QuickAdd({
   const setAll = (n: (current: number) => number) => {
     setMessage(null);
     setCounts((c) => {
-      const next = { normal: { ...c.normal }, reverse: { ...c.reverse } };
+      const next = { normal: { ...c.normal }, reverse: { ...c.reverse }, stamp: { ...c.stamp } };
       for (const { card, v } of shown) next[v][card.id] = n(c[v][card.id] ?? 0);
       return next;
     });
   };
   const save = () =>
     startTransition(async () => {
-      for (const v of ['normal', 'reverse'] as const) {
+      for (const v of VARIANTS) {
         if (Object.keys(changed[v]).length === 0) continue;
         const res = await saveQuickAddAction(code, { variant: v, quantities: changed[v] });
         if (res.error) {
@@ -121,7 +126,7 @@ export function QuickAdd({
     });
 
   // Ajouts en cours (pas encore enregistrés) : écart de quantité par carte et variante.
-  const pendingList = (['normal', 'reverse'] as const).flatMap((v) =>
+  const pendingList = VARIANTS.flatMap((v) =>
     Object.entries(changed[v]).map(([id, n]) => ({
       id,
       v,
@@ -238,17 +243,25 @@ export function QuickAdd({
           <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-7 2xl:grid-cols-9">
             {shown.map(({ card: c, v }) => {
               const n = counts[v][c.id] ?? 0;
-              const other = total(c.id) - n;
+              // Full Set : reverses déjà possédées, rappelées sur la carte classique.
+              const other = v === 'normal' ? (counts.reverse[c.id] ?? 0) : 0;
               const isReverse = v === 'reverse';
+              const isStamp = v === 'stamp';
+              const suffix = isReverse ? ' reverse' : isStamp ? ' à tampon' : '';
               return (
                 <li key={`${c.id}:${v}`} className="relative min-w-0">
                   <button
                     type="button"
                     onClick={() => set(c.id, v, n + 1)}
-                    aria-label={`${c.name} n° ${c.localId}${isReverse ? ' reverse' : ''} : ${n} exemplaire${n > 1 ? 's' : ''}, ajouter un`}
+                    aria-label={`${c.name} n° ${c.localId}${suffix} : ${n} exemplaire${n > 1 ? 's' : ''}, ajouter un`}
                     className={cn(
                       'relative block w-full overflow-hidden rounded-lg outline-offset-2 transition',
-                      n > 0 && (isReverse ? 'ring-2 ring-info' : 'ring-2 ring-primary'),
+                      n > 0 &&
+                        (isReverse
+                          ? 'ring-2 ring-info'
+                          : isStamp
+                            ? 'ring-2 ring-warning'
+                            : 'ring-2 ring-primary'),
                     )}
                   >
                     <SafeImg
@@ -275,7 +288,11 @@ export function QuickAdd({
                     <span
                       className={cn(
                         'pointer-events-none absolute top-1 right-1 rounded-full px-2 py-0.5 text-xs font-bold shadow',
-                        isReverse ? 'bg-info text-black' : 'bg-primary text-primary-foreground',
+                        isReverse
+                          ? 'bg-info text-black'
+                          : isStamp
+                            ? 'bg-warning text-black'
+                            : 'bg-primary text-primary-foreground',
                       )}
                     >
                       ×{n}
@@ -284,6 +301,10 @@ export function QuickAdd({
                   {isReverse ? (
                     <span className="pointer-events-none absolute top-1 left-1 rounded-full bg-info px-1.5 py-0.5 text-[10px] font-bold text-black shadow">
                       Reverse
+                    </span>
+                  ) : isStamp ? (
+                    <span className="pointer-events-none absolute top-1 left-1 rounded-full bg-warning px-1.5 py-0.5 text-[10px] font-bold text-black shadow">
+                      Tampon
                     </span>
                   ) : (
                     mode === 'full' &&
@@ -304,7 +325,7 @@ export function QuickAdd({
                       <button
                         type="button"
                         onClick={() => set(c.id, v, n - 1)}
-                        aria-label={`Retirer un exemplaire de ${c.name}${isReverse ? ' reverse' : ''}`}
+                        aria-label={`Retirer un exemplaire de ${c.name}${suffix}`}
                         className="grid size-6 shrink-0 place-items-center rounded-md border hover:bg-accent"
                       >
                         <Minus className="size-3" />
@@ -341,7 +362,7 @@ export function QuickAdd({
                     <span className="block truncate font-medium">{p.card?.name ?? p.id}</span>
                     <span className="block text-xs text-muted-foreground">
                       {p.card?.localId}
-                      {p.v === 'reverse' ? ' · reverse' : ''}
+                      {p.v === 'reverse' ? ' · reverse' : p.v === 'stamp' ? ' · tampon' : ''}
                     </span>
                   </span>
                   <span

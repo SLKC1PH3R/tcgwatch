@@ -1,7 +1,7 @@
 import 'server-only';
 import { prisma } from '@tcgwatch/db';
 import { tcgdexAsset } from '@tcgwatch/market';
-import { toNumber } from '@tcgwatch/shared';
+import { isClassicVariant, toNumber } from '@tcgwatch/shared';
 
 /** Prix plancher d'une reverse (pas de cote reverse séparée sur le guide Cardmarket). */
 export const REVERSE_FLOOR = 0.2;
@@ -88,7 +88,7 @@ export async function getSetCompletion(userId: string, only?: string): Promise<S
     let masterCost = 0;
     for (const c of list) {
       const classic = c.owned
-        .filter((o) => o.variant !== 'reverse')
+        .filter((o) => isClassicVariant(o.variant))
         .reduce((n, o) => n + o.quantity, 0);
       const reverse = c.owned
         .filter((o) => o.variant === 'reverse')

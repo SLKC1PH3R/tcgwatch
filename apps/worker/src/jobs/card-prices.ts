@@ -4,6 +4,7 @@ import {
   cardQuoteFromGuide,
   disambiguateCardVersions,
   indexSingles,
+  stampedVersions,
   type CardmarketGuideEntry,
   type CardmarketSingle,
   TcgdexClient,
@@ -112,6 +113,28 @@ export async function applyCardPrices(
         ]
       : [];
   });
+  // Versions à tampon vendues à part (« … Additionals ») : variante « stamp » et sa cote.
+  const stamps = stampedVersions(
+    singles,
+    linked.flatMap((c) => {
+      const cm = product.get(c.id);
+      return cm ? [{ id: c.id, number: c.number, cardmarketId: cm }] : [];
+    }),
+  );
+  const stampRows = [...stamps].map(([id, cm]) => {
+    const entry = guide.get(cm);
+    const q = entry ? cardQuoteFromGuide(entry) : null;
+    return { id, cm, price: q ? (q.trend ?? q.price) : null };
+  });
+  if (stampRows.length) {
+    await prisma.$executeRaw`
+      UPDATE "Card" AS c SET "stampCardmarketId" = v.cm, "stampPrice" = v.price,
+        "variants" = CASE WHEN 'stamp' = ANY(c."variants") THEN c."variants"
+          ELSE array_append(c."variants", 'stamp') END
+      FROM jsonb_to_recordset(${JSON.stringify(stampRows)}::jsonb) AS v(
+        id text, cm int, price numeric)
+      WHERE c.id = v.id`;
+  }
   const CHUNK = 5000;
   for (let i = 0; i < rows.length; i += CHUNK) {
     const chunk = rows.slice(i, i + CHUNK);

@@ -585,6 +585,10 @@ model Card {
   cnFrAt              DateTime?
   /// Produit Cardmarket de la carte (via TCGdex) : cote quotidienne tirée du guide des prix.
   cardmarketId        Int?
+  /// Version à tampon (ex. « Quel est ton préféré ? ») vendue à part sur Cardmarket : son
+  /// produit et sa cote (tendance). La carte reçoit alors la variante « stamp ».
+  stampCardmarketId   Int?
+  stampPrice          Decimal?         @db.Decimal(10, 2)
   /// Dernière recherche de l'id Cardmarket (évite de redemander une carte sans cote).
   cardmarketCheckedAt DateTime?
   updatedAt           DateTime         @updatedAt

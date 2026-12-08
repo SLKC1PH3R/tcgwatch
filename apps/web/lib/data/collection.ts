@@ -33,20 +33,28 @@ async function getOwnedCardLines(userId: string, source: PriceSource = 'cardmark
       purchasePrice: true,
       lotId: true,
       createdAt: true,
-      card: { select: { priceTrend: true, frPrice: true } },
+      variant: true,
+      card: { select: { priceTrend: true, frPrice: true, stampPrice: true } },
     },
   });
-  return owned.map((o) => ({
-    cardId: o.cardId,
-    quantity: o.quantity,
-    // Carte déjà payée dans un lot (master set, display…) : son prix est dans celui du lot.
-    paid: o.lotId ? 0 : (toNumber(o.purchasePrice) ?? 0),
-    price:
-      (source === 'ebay' ? toNumber(o.card.frPrice) : null) ?? toNumber(o.card.priceTrend) ?? 0,
-    /** Pas de prix FR : compté à la cote Cardmarket. */
-    fallback: source === 'ebay' && toNumber(o.card.frPrice) === null,
-    createdAt: o.createdAt,
-  }));
+  return owned.map((o) => {
+    // Version à tampon : sa propre cote Cardmarket (pas de prix FR relevé pour elle).
+    const stamp = o.variant === 'stamp' ? toNumber(o.card.stampPrice) : null;
+    return {
+      cardId: o.cardId,
+      quantity: o.quantity,
+      // Carte déjà payée dans un lot (master set, display…) : son prix est dans celui du lot.
+      paid: o.lotId ? 0 : (toNumber(o.purchasePrice) ?? 0),
+      price:
+        stamp ??
+        (source === 'ebay' ? toNumber(o.card.frPrice) : null) ??
+        toNumber(o.card.priceTrend) ??
+        0,
+      /** Pas de prix FR : compté à la cote Cardmarket. */
+      fallback: source === 'ebay' && (stamp !== null || toNumber(o.card.frPrice) === null),
+      createdAt: o.createdAt,
+    };
+  });
 }
 
 export async function getCollection(userId: string, source: PriceSource = 'cardmarket') {

@@ -39,6 +39,7 @@ export async function getCardInvestment(userId: string) {
             imageUrl: true,
             priceTrend: true,
             frPrice: true,
+            stampPrice: true,
             variants: true,
             release: { select: { tcgdexId: true, nameFr: true } },
           },
@@ -48,10 +49,14 @@ export async function getCardInvestment(userId: string) {
     prisma.cardLot.findMany({ where: { userId }, orderBy: { purchasedAt: 'desc' } }),
   ]);
 
-  const valueOf = (o: (typeof owned)[number]) => ({
-    cm: (toNumber(o.card.priceTrend) ?? 0) * o.quantity,
-    fr: (toNumber(o.card.frPrice) ?? 0) * o.quantity,
-  });
+  const valueOf = (o: (typeof owned)[number]) => {
+    // Version à tampon : sa propre cote Cardmarket, pour les deux valeurs.
+    const stamp = o.variant === 'stamp' ? toNumber(o.card.stampPrice) : null;
+    return {
+      cm: (stamp ?? toNumber(o.card.priceTrend) ?? 0) * o.quantity,
+      fr: (stamp ?? toNumber(o.card.frPrice) ?? 0) * o.quantity,
+    };
+  };
 
   const singles = owned
     .filter((o) => o.purchasePrice !== null)

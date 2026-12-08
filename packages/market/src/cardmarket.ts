@@ -23,6 +23,7 @@ export const CARDMARKET_SINGLES_URL =
 const singleSchema = z
   .object({
     idProduct: z.number(),
+    name: z.string().nullish(),
     idMetacard: z.number().nullish(),
     idExpansion: z.number().nullish(),
   })
@@ -67,6 +68,46 @@ export function disambiguateCardVersions(
       sorted.forEach((c, i) => out.set(c.id, i === 0 ? cmId : null));
     }
   }
+  return out;
+}
+
+/**
+ * Versions à tampon vendues à part sur Cardmarket (extensions « … Additionals ») : leur nom
+ * porte le code et le numéro de la carte d'origine, « Groudon (xDLR053) ». Chaque version est
+ * rattachée à la carte locale de même métacarte Cardmarket et de même numéro.
+ *
+ * `cards` : cartes locales reliées à Cardmarket (produit de la version classique).
+ * Résultat : carte locale → produit Cardmarket de sa version à tampon.
+ */
+export function stampedVersions(
+  singles: Map<number, CardmarketSingle>,
+  cards: { id: string; number: number | null; cardmarketId: number }[],
+): Map<string, number> {
+  const byMetacard = new Map<number, number[]>();
+  for (const s of singles.values()) {
+    if (!s.idMetacard) continue;
+    byMetacard.set(s.idMetacard, [...(byMetacard.get(s.idMetacard) ?? []), s.idProduct]);
+  }
+  const byProduct = new Map<number, typeof cards>();
+  for (const c of cards)
+    byProduct.set(c.cardmarketId, [...(byProduct.get(c.cardmarketId) ?? []), c]);
+  const out = new Map<string, number>();
+  const taken = new Map<string, number>();
+  for (const s of singles.values()) {
+    const m = /\(x[A-Z]{2,5}(\d{1,3})\)\s*$/i.exec(s.name ?? '');
+    if (!m || !s.idMetacard) continue;
+    const number = Number(m[1]);
+    const siblings = (byMetacard.get(s.idMetacard) ?? []).filter((id) => id !== s.idProduct);
+    const matches = siblings
+      .flatMap((id) => byProduct.get(id) ?? [])
+      .filter((c) => c.number === number);
+    if (matches.length !== 1) continue;
+    const card = matches[0]!;
+    // Deux versions à tampon pour la même carte : douteux, aucune n'est gardée.
+    taken.set(card.id, (taken.get(card.id) ?? 0) + 1);
+    out.set(card.id, s.idProduct);
+  }
+  for (const [id, n] of taken) if (n > 1) out.delete(id);
   return out;
 }
 
