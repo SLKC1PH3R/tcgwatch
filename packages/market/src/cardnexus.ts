@@ -370,6 +370,7 @@ const feedCardSchema = z
   .object({
     id: z.number(),
     productType: z.string().nullish(),
+    printNumber: z.union([z.string(), z.number()]).nullish(),
     externalIds: z
       .object({
         cardmarket: z.array(z.object({ id: z.number(), finish: z.string().nullish() })).nullish(),
@@ -446,16 +447,18 @@ const isReverse = (finish: string) => /reverse/i.test(finish);
 
 /**
  * Lit les fichiers CardNexus (catalogue puis prix) et renvoie, par produit Cardmarket, le prix
- * FR de la version classique de la carte. `known` : produits Cardmarket des cartes locales (les
- * autres sont ignorés pour garder la mémoire basse).
+ * FR de la version classique de la carte. `known` : produit Cardmarket → numéros des cartes
+ * locales qui le portent (les autres produits sont ignorés pour garder la mémoire basse).
+ * Une fiche CardNexus dont le numéro ne correspond pas est écartée, et un produit Cardmarket
+ * visé par plusieurs fiches CardNexus aussi : pas de prix plutôt qu'un prix d'une autre carte.
  */
 export async function frenchCardPrices(
   lines: (kind: 'catalog' | 'prices') => AsyncIterable<string>,
-  known: Set<number>,
+  known: Map<number, Set<number>>,
 ): Promise<{ prices: Map<number, FrenchCardPrice>; catalogued: Set<number> }> {
   // Produit CardNexus → produit Cardmarket (finition classique) et sa finition.
   const toCardmarket = new Map<number, { cm: number; finish: string | null }>();
-  const catalogued = new Set<number>();
+  const owners = new Map<number, number>();
   for await (const line of lines('catalog')) {
     if (!line.trim()) continue;
     let parsed;
@@ -467,10 +470,16 @@ export async function frenchCardPrices(
     if (!parsed.success || parsed.data.productType !== 'card') continue;
     const ids = parsed.data.externalIds?.cardmarket ?? [];
     const standard = ids.find((i) => !i.finish || !isReverse(i.finish)) ?? ids[0];
-    if (!standard || !known.has(standard.id)) continue;
+    const numbers = standard ? known.get(standard.id) : undefined;
+    if (!standard || !numbers) continue;
+    const printed = /^\D*(\d+)/.exec(String(parsed.data.printNumber ?? ''));
+    if (printed && numbers.size > 0 && !numbers.has(Number(printed[1]))) continue;
     toCardmarket.set(parsed.data.id, { cm: standard.id, finish: standard.finish ?? null });
-    catalogued.add(standard.id);
+    owners.set(standard.id, (owners.get(standard.id) ?? 0) + 1);
   }
+  for (const [id, link] of toCardmarket)
+    if ((owners.get(link.cm) ?? 0) > 1) toCardmarket.delete(id);
+  const catalogued = new Set([...toCardmarket.values()].map((l) => l.cm));
   const prices = new Map<number, FrenchCardPrice>();
   for await (const line of lines('prices')) {
     if (!line.trim()) continue;

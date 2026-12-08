@@ -13,9 +13,14 @@ export async function runCardNexusCards(ctx: WorkerContext): Promise<number> {
   if (!key) return 0;
   const cards = await prisma.card.findMany({
     where: { cardmarketId: { not: null } },
-    select: { id: true, cardmarketId: true },
+    select: { id: true, cardmarketId: true, number: true, priceTrend: true },
   });
-  const known = new Set(cards.map((c) => c.cardmarketId!));
+  const known = new Map<number, Set<number>>();
+  for (const c of cards) {
+    const set = known.get(c.cardmarketId!) ?? new Set<number>();
+    if (c.number !== null) set.add(c.number);
+    known.set(c.cardmarketId!, set);
+  }
   const feeds = new CardNexusFeeds(key, ctx.env.CARDNEXUS_API_URL);
   const { prices, catalogued } = await frenchCardPrices((kind) => feeds.lines(kind), known);
   // Fichier vide ou illisible : on garde les prix de la veille.
@@ -27,7 +32,14 @@ export async function runCardNexusCards(ctx: WorkerContext): Promise<number> {
     .filter((c) => catalogued.has(c.cardmarketId!))
     .map((c) => {
       const p = prices.get(c.cardmarketId!);
-      return { id: c.id, price: p?.price ?? null, count: p?.count ?? 0 };
+      // Prix FR sans commune mesure avec la cote (moins d'un quart d'une cote de 5 € et plus) :
+      // annonce d'une autre carte ou mal rangée, pas gardée.
+      const trend = c.priceTrend === null ? null : Number(c.priceTrend);
+      const price =
+        p?.price != null && trend !== null && trend >= 5 && p.price < trend * 0.25
+          ? null
+          : (p?.price ?? null);
+      return { id: c.id, price, count: p?.count ?? 0 };
     });
   const CHUNK = 5000;
   for (let i = 0; i < rows.length; i += CHUNK) {
