@@ -20,8 +20,9 @@ const DAILY_MAX = 2500;
 const PAUSE_MS = 1500;
 
 /**
- * Prix français des cartes possédées (par au moins un utilisateur), puis des cartes manquantes
- * des extensions commencées : médiane des annonces eBay en français, prix hors port. Une fois par jour et par carte, les plus anciennes d'abord.
+ * Prix français des cartes possédées (par au moins un utilisateur), des fiches consultées, puis
+ * des cartes manquantes des extensions commencées : médiane des annonces eBay en français, prix
+ * hors port. Une fois par jour et par carte, les plus anciennes d'abord.
  * Ce sont des prix demandés, pas des ventes : eBay réserve l'historique des ventes à ses
  * partenaires.
  */
@@ -71,6 +72,21 @@ export async function runCardFrPrices(
           take: limit - mine.length,
         })
       : [];
+  // Fiches consultées ces 14 derniers jours sans prix FR du jour : juste après les cartes
+  // possédées (la personne attend ce prix sur la fiche).
+  const viewed =
+    mine.length < limit
+      ? await prisma.card.findMany({
+          where: {
+            ...stale,
+            owned: { none: { quantity: { gt: 0 } } },
+            frRequestedAt: { gte: new Date(today.getTime() - 14 * 86_400_000) },
+          },
+          select,
+          orderBy: { frRequestedAt: 'desc' },
+          take: limit - mine.length,
+        })
+      : [];
   // Cartes de listes de recherche avec un prix cible, avant les manquantes des extensions.
   const wanted =
     mine.length < limit
@@ -85,8 +101,10 @@ export async function runCardFrPrices(
           take: limit - mine.length,
         })
       : [];
-  const seen = new Set([...mine, ...wanted].map((c) => c.id));
-  const cards = [...mine, ...wanted, ...missing.filter((c) => !seen.has(c.id))].slice(0, limit);
+  const seen = new Set<string>();
+  const cards = [...mine, ...viewed, ...wanted, ...missing]
+    .filter((c) => !seen.has(c.id) && seen.add(c.id))
+    .slice(0, limit);
   let priced = 0;
   if (verbose) ctx.logger.info({ cards: cards.length }, 'Prix français : cartes à relever');
   for (const [i, c] of cards.entries()) {

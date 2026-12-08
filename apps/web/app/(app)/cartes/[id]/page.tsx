@@ -3,8 +3,10 @@ import { Fragment } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { after } from 'next/server';
 import {
   cardListingQuery,
+  cardmarketUrl,
   collectionVariants,
   formatPercent,
   formatPrice,
@@ -47,6 +49,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
   return { title: `Carte ${decodeURIComponent(id)}` };
 }
+
+const DAY_MS = 86_400_000;
+/** Heure de la requête (fraîcheur du prix FR). */
+const currentTime = () => Date.now();
 
 export default async function CardPage({ params, searchParams }: Props) {
   const [{ id }, { erreur, periode }] = await Promise.all([params, searchParams]);
@@ -98,14 +104,33 @@ export default async function CardPage({ params, searchParams }: Props) {
   const siblings = (await searchCards(pokemon)).cards
     .filter((c) => c.id !== card.tcgdexId)
     .slice(0, 12);
-  const stats: { label: string; value: number | null; hint?: string; href?: string }[] = [
+  const stats: {
+    label: string;
+    value: number | null;
+    hint?: string;
+    href?: string;
+    /** Prix en français : mis en couleur à part. */
+    fr?: boolean;
+  }[] = [
     { label: 'Tendance', value: card.current?.trend ?? null },
+    {
+      label: 'Prix moyen',
+      value: card.current?.avg ?? toNumber(card.local?.priceAvg) ?? null,
+      hint: 'ventes Cardmarket',
+    },
     { label: 'Prix bas', value: card.current?.low ?? null },
     { label: 'Moyenne 7 j', value: card.current?.avg7 ?? null },
     { label: 'Moyenne 30 j', value: card.current?.avg30 ?? null },
   ];
-  // Prix en français : annonces eBay (relevées chaque jour pour les cartes possédées).
+  // Prix en français : annonces eBay (relevées chaque jour pour les cartes possédées, et pour
+  // celles dont on consulte la fiche).
   const fr = card.local;
+  const ebayUrl = fr
+    ? `https://www.ebay.fr/sch/i.html?${new URLSearchParams({
+        _nkw: cardListingQuery(fr),
+        _sacat: '183454',
+      })}`
+    : undefined;
   if (fr?.frPriceAt) {
     const count = fr.frPriceCount ?? 0;
     stats.push({
@@ -114,12 +139,45 @@ export default async function CardPage({ params, searchParams }: Props) {
       hint: count
         ? `médiane de ${count} annonce${count > 1 ? 's' : ''} en français`
         : 'aucune annonce en français',
-      href: `https://www.ebay.fr/sch/i.html?${new URLSearchParams({
-        _nkw: cardListingQuery(fr),
-        _sacat: '183454',
-      })}`,
+      href: ebayUrl,
+      fr: true,
+    });
+  } else if (fr) {
+    stats.push({
+      label: 'Prix FR (eBay)',
+      value: null,
+      hint: 'relevé demandé, sous 24 h',
+      href: ebayUrl,
+      fr: true,
     });
   }
+  // Prix en français sur CardNexus (place de marché française) : annonce la moins chère.
+  if (fr?.cnFrAt) {
+    const count = fr.cnFrCount ?? 0;
+    stats.push({
+      label: 'FR CardNexus',
+      value: toNumber(fr.cnFrPrice),
+      hint:
+        toNumber(fr.cnFrPrice) !== null
+          ? `la moins chère${count ? ` de ${count} annonce${count > 1 ? 's' : ''}` : ''}`
+          : 'aucune annonce en français',
+      fr: true,
+    });
+  }
+  // Fiche consultée sans prix FR du jour : la carte entre dans le prochain relevé eBay.
+  const now = currentTime();
+  if (fr && (!fr.frPriceAt || now - fr.frPriceAt.getTime() > DAY_MS)) {
+    const requested = fr.frRequestedAt?.getTime() ?? 0;
+    if (now - requested > DAY_MS / 2) {
+      after(() =>
+        prisma.card.update({ where: { id: fr.id }, data: { frRequestedAt: new Date() } }).then(
+          () => undefined,
+          () => undefined,
+        ),
+      );
+    }
+  }
+  const cardmarketFr = cardmarketUrl({}, card.name);
 
   return (
     <FitPage>
@@ -195,7 +253,11 @@ export default async function CardPage({ params, searchParams }: Props) {
           <div
             className={cn(
               'card-frame grid shrink-0 grid-cols-2 gap-px overflow-hidden rounded-[1.375rem] border bg-border shadow-(--card-shadow)',
-              stats.length > 4 ? 'sm:grid-cols-3 2xl:grid-cols-5' : 'sm:grid-cols-4',
+              stats.length > 6
+                ? 'sm:grid-cols-4'
+                : stats.length > 4
+                  ? 'sm:grid-cols-3'
+                  : 'sm:grid-cols-4',
             )}
           >
             {stats.map((s, i) => (
@@ -205,7 +267,7 @@ export default async function CardPage({ params, searchParams }: Props) {
                   className={cn(
                     'mt-1.5 font-display text-xl font-bold tabular-nums',
                     i === 0 && 'text-primary',
-                    i === 4 && 'text-info',
+                    s.fr && 'text-info',
                   )}
                 >
                   {formatPrice(s.value)}
@@ -241,6 +303,15 @@ export default async function CardPage({ params, searchParams }: Props) {
                 {change !== null &&
                   ` ${period.days ? `Sur ${period.label}` : 'Depuis le premier relevé'} : ${formatPercent(change)}.`}
               </CardDescription>
+              <a
+                href={cardmarketFr}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex w-fit items-center gap-1.5 text-sm font-semibold text-primary hover:underline"
+              >
+                <ExternalLink aria-hidden className="size-3.5" /> Voir les offres en français sur
+                Cardmarket
+              </a>
               <nav aria-label="Période" className="flex flex-wrap gap-1">
                 {PERIODS.map((p) => (
                   <Link

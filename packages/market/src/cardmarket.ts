@@ -299,7 +299,7 @@ export function cardQuoteFromGuide(e: CardmarketGuideEntry) {
   if (price === null) return null;
   let low = pick('low');
   if (low !== null && low > price * 3) low = null;
-  return { price, trend, low, avg1: pick('avg1'), avg7: pick('avg7'), avg30 };
+  return { price, trend, low, avg: pick('avg'), avg1: pick('avg1'), avg7: pick('avg7'), avg30 };
 }
 
 export class CardmarketGuideProvider implements MarketPriceProvider {

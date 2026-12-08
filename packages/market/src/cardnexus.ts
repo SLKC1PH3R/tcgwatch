@@ -347,3 +347,246 @@ const listingsSchema = z.object({
     }),
   ),
 });
+
+// ─── Cartes à l'unité : fichiers (feeds) du catalogue et des prix ──────────────────────────
+
+/** Adresse de téléchargement dans la réponse d'un feed : premier lien http trouvé. */
+export function findDownloadUrl(body: unknown): string | null {
+  if (typeof body === 'string') return /^https?:\/\//.test(body) ? body : null;
+  if (!body || typeof body !== 'object') return null;
+  const o = body as Record<string, unknown>;
+  for (const k of ['url', 'downloadUrl', 'download_url', 'signedUrl', 'href', 'link']) {
+    const v = o[k];
+    if (typeof v === 'string' && /^https?:\/\//.test(v)) return v;
+  }
+  for (const v of Object.values(o)) {
+    const found = findDownloadUrl(v);
+    if (found) return found;
+  }
+  return null;
+}
+
+const feedCardSchema = z
+  .object({
+    id: z.number(),
+    productType: z.string().nullish(),
+    externalIds: z
+      .object({
+        cardmarket: z.array(z.object({ id: z.number(), finish: z.string().nullish() })).nullish(),
+      })
+      .passthrough()
+      .nullish(),
+  })
+  .passthrough();
+
+const languageBlock = z
+  .object({ low: z.number().nullish(), listingCount: z.number().nullish() })
+  .passthrough();
+const finishPrices = z
+  .object({
+    cardnexus: z
+      .object({
+        regions: z
+          .object({
+            eu: z
+              .object({
+                byCondition: z
+                  .record(
+                    z.string(),
+                    z
+                      .object({ byLanguage: z.record(z.string(), languageBlock).nullish() })
+                      .passthrough(),
+                  )
+                  .nullish(),
+              })
+              .passthrough()
+              .nullish(),
+          })
+          .passthrough()
+          .nullish(),
+      })
+      .passthrough()
+      .nullish(),
+  })
+  .passthrough();
+const feedPriceSchema = z
+  .object({
+    productId: z.number(),
+    pricesByFinish: z.record(z.string(), finishPrices).nullish(),
+  })
+  .passthrough();
+
+export interface FrenchCardPrice {
+  /** Annonce en français la moins chère en Europe (€), tous états confondus. */
+  price: number | null;
+  /** Annonces en français en Europe. */
+  count: number;
+}
+
+/**
+ * Prix FR d'une finition dans le fichier des prix : plus bas et nombre d'annonces en français,
+ * Europe, tous états confondus.
+ */
+export function frenchFinishPrice(f: z.infer<typeof finishPrices>): FrenchCardPrice {
+  const conditions = f.cardnexus?.regions?.eu?.byCondition ?? {};
+  let low: number | null = null;
+  let count = 0;
+  for (const c of Object.values(conditions)) {
+    const fr = c.byLanguage?.fr;
+    if (!fr) continue;
+    count += fr.listingCount ?? 0;
+    if (typeof fr.low === 'number' && fr.low > 0)
+      low = low === null ? fr.low : Math.min(low, fr.low);
+  }
+  return { price: low === null ? null : Math.round(low * 100) / 100, count };
+}
+
+/** Finition « classique » d'une carte : ni reverse ni variante promotionnelle. */
+const isReverse = (finish: string) => /reverse/i.test(finish);
+
+/**
+ * Lit les fichiers CardNexus (catalogue puis prix) et renvoie, par produit Cardmarket, le prix
+ * FR de la version classique de la carte. `known` : produits Cardmarket des cartes locales (les
+ * autres sont ignorés pour garder la mémoire basse).
+ */
+export async function frenchCardPrices(
+  lines: (kind: 'catalog' | 'prices') => AsyncIterable<string>,
+  known: Set<number>,
+): Promise<{ prices: Map<number, FrenchCardPrice>; catalogued: Set<number> }> {
+  // Produit CardNexus → produit Cardmarket (finition classique) et sa finition.
+  const toCardmarket = new Map<number, { cm: number; finish: string | null }>();
+  const catalogued = new Set<number>();
+  for await (const line of lines('catalog')) {
+    if (!line.trim()) continue;
+    let parsed;
+    try {
+      parsed = feedCardSchema.safeParse(JSON.parse(line));
+    } catch {
+      continue;
+    }
+    if (!parsed.success || parsed.data.productType !== 'card') continue;
+    const ids = parsed.data.externalIds?.cardmarket ?? [];
+    const standard = ids.find((i) => !i.finish || !isReverse(i.finish)) ?? ids[0];
+    if (!standard || !known.has(standard.id)) continue;
+    toCardmarket.set(parsed.data.id, { cm: standard.id, finish: standard.finish ?? null });
+    catalogued.add(standard.id);
+  }
+  const prices = new Map<number, FrenchCardPrice>();
+  for await (const line of lines('prices')) {
+    if (!line.trim()) continue;
+    let parsed;
+    try {
+      parsed = feedPriceSchema.safeParse(JSON.parse(line));
+    } catch {
+      continue;
+    }
+    if (!parsed.success) continue;
+    const link = toCardmarket.get(parsed.data.productId);
+    if (!link) continue;
+    const finishes = Object.entries(parsed.data.pricesByFinish ?? {});
+    // La finition liée à Cardmarket d'abord, sinon toutes celles qui ne sont pas reverse.
+    const chosen = link.finish ? finishes.filter(([k]) => k === link.finish) : [];
+    const pool = chosen.length ? chosen : finishes.filter(([k]) => !isReverse(k));
+    let best: FrenchCardPrice = { price: null, count: 0 };
+    for (const [, f] of pool) {
+      const p = frenchFinishPrice(f);
+      best = {
+        count: best.count + p.count,
+        price:
+          p.price === null
+            ? best.price
+            : best.price === null
+              ? p.price
+              : Math.min(best.price, p.price),
+      };
+    }
+    const prev = prices.get(link.cm);
+    prices.set(
+      link.cm,
+      prev
+        ? {
+            count: prev.count + best.count,
+            price:
+              best.price === null
+                ? prev.price
+                : prev.price === null
+                  ? best.price
+                  : Math.min(prev.price, best.price),
+          }
+        : best,
+    );
+  }
+  return { prices, catalogued };
+}
+
+/** Client des fichiers CardNexus (catalogue et prix du jeu Pokémon). */
+export class CardNexusFeeds {
+  constructor(
+    private readonly apiKey: string,
+    private readonly baseUrl = 'https://public-api.cardnexus.com',
+    private readonly fetchImpl: typeof fetch = fetch,
+  ) {}
+
+  private gameId: string | null = null;
+
+  private async api(path: string): Promise<Response> {
+    return this.fetchImpl(`${this.baseUrl.replace(/\/$/, '')}${path}`, {
+      headers: { authorization: `Bearer ${this.apiKey}`, accept: 'application/json' },
+      signal: AbortSignal.timeout(30_000),
+    });
+  }
+
+  /** Identifiant du jeu Pokémon : « pokemon », sinon celui que donne la liste des jeux. */
+  private async pokemonId(kind: 'catalog' | 'prices'): Promise<{ id: string; res: Response }> {
+    if (this.gameId)
+      return { id: this.gameId, res: await this.api(`/v1/feeds/${this.gameId}/${kind}`) };
+    const first = await this.api(`/v1/feeds/pokemon/${kind}`);
+    if (first.ok) {
+      this.gameId = 'pokemon';
+      return { id: 'pokemon', res: first };
+    }
+    const games = await this.api('/v1/games');
+    if (!games.ok) throw new Error(`CardNexus /games : HTTP ${games.status}`);
+    const body = (await games.json()) as unknown;
+    const list = (
+      Array.isArray(body) ? body : ((body as { data?: unknown[] })?.data ?? [])
+    ) as Record<string, unknown>[];
+    const game = list.find((g) =>
+      [g.slug, g.name, g.code, g.key].some((v) => typeof v === 'string' && /pok[eé]mon/i.test(v)),
+    );
+    if (!game?.id) throw new Error('CardNexus : jeu Pokémon introuvable');
+    this.gameId = String(game.id);
+    return { id: this.gameId, res: await this.api(`/v1/feeds/${this.gameId}/${kind}`) };
+  }
+
+  /** Lignes du fichier (une fiche JSON par ligne), lues au fil du téléchargement. */
+  async *lines(kind: 'catalog' | 'prices'): AsyncIterable<string> {
+    const { res } = await this.pokemonId(kind);
+    if (!res.ok) throw new Error(`CardNexus feed ${kind} : HTTP ${res.status}`);
+    const url = findDownloadUrl(await res.json());
+    if (!url) throw new Error(`CardNexus feed ${kind} : lien de téléchargement absent`);
+    const file = await this.fetchImpl(url, { signal: AbortSignal.timeout(10 * 60_000) });
+    if (!file.ok || !file.body) throw new Error(`CardNexus feed ${kind} : HTTP ${file.status}`);
+    let stream: ReadableStream<Uint8Array> = file.body;
+    // Fichier compressé servi tel quel (.gz sans en-tête d'encodage).
+    if (/\.gz(\?|$)/.test(url) && !file.headers.get('content-encoding')) {
+      stream = stream.pipeThrough(new DecompressionStream('gzip') as never);
+    }
+    const reader = stream
+      .pipeThrough(new TextDecoderStream() as never)
+      .getReader() as ReadableStreamDefaultReader<string>;
+    let buffer = '';
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += value;
+      let nl = buffer.indexOf('\n');
+      while (nl >= 0) {
+        yield buffer.slice(0, nl);
+        buffer = buffer.slice(nl + 1);
+        nl = buffer.indexOf('\n');
+      }
+    }
+    if (buffer.trim()) yield buffer;
+  }
+}

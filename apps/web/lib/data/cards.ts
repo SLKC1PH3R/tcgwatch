@@ -41,6 +41,7 @@ export async function getCardPage(tcgdexId: string) {
         priceTrend: liveQuote?.trend ?? liveQuote?.price ?? null,
         priceLow: liveQuote?.low ?? null,
         priceAvg30: liveQuote?.avg30 ?? null,
+        priceAvg: liveQuote?.avg ?? null,
         priceAt: new Date(),
       },
     });
@@ -69,7 +70,14 @@ export async function getCardPage(tcgdexId: string) {
   const current: CardmarketQuote | null = live
     ? liveQuote
     : last && last.trend !== null
-      ? { price: last.trend, trend: last.trend, low: last.low, avg7: last.avg7, avg30: last.avg30 }
+      ? {
+          price: last.trend,
+          trend: last.trend,
+          low: last.low,
+          avg7: last.avg7,
+          avg30: last.avg30,
+          avg: toNumber(local?.priceAvg),
+        }
       : null;
 
   return {

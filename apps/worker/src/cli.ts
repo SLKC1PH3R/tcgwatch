@@ -23,6 +23,7 @@ import { createContext } from './context';
 import { checkDueListings } from './jobs/check-listings';
 import { discoverListings } from './jobs/discover-listings';
 import { importCards } from './jobs/import-cards';
+import { runCardNexusCards } from './jobs/card-cardnexus';
 import { runCardFrPrices } from './jobs/card-fr-prices';
 import { recordApiCalls } from './usage';
 import { fillReleaseLogos } from './jobs/release-logos';
@@ -152,6 +153,10 @@ try {
     case 'card-watch':
       await runCardWatch(ctx);
       break;
+    case 'cardnexus-cards':
+      if (!ctx.env.CARDNEXUS_API_KEY) ctx.logger.warn('CARDNEXUS_API_KEY absente');
+      await runCardNexusCards(ctx);
+      break;
     case 'notify-queue':
       await runNotificationQueue(ctx);
       break;
@@ -181,7 +186,7 @@ try {
     default:
       ctx.logger.error(
         { command },
-        'Commande inconnue (listings | all-now | tcgdex | cards | link | pokecardex | discover | market | card-prices | sealed-prices | card-images | ebay | retailers | card-watch | notify-queue | telegram | notify-test)',
+        'Commande inconnue (listings | all-now | tcgdex | cards | link | pokecardex | discover | market | card-prices | sealed-prices | card-images | ebay | retailers | card-watch | cardnexus-cards | notify-queue | telegram | notify-test)',
       );
       process.exitCode = 1;
   }

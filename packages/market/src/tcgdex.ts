@@ -304,6 +304,8 @@ export interface CardmarketQuote {
   low: number | null;
   avg7: number | null;
   avg30: number | null;
+  /** « Prix moyen » de Cardmarket (moyenne des ventes, toutes langues). */
+  avg?: number | null;
 }
 
 const positive = (v: unknown): number | null => (typeof v === 'number' && v > 0 ? v : null);
@@ -330,6 +332,7 @@ export function cardmarketQuote(card: TcgdexCard): CardmarketQuote | null {
       low: positive(p.low) ?? positive(extra['low-holo']),
       avg7: positive(p.avg7) ?? positive(extra['avg7-holo']),
       avg30,
+      avg: positive(p.avg) ?? positive(extra['avg-holo']),
     };
   }
   return null;

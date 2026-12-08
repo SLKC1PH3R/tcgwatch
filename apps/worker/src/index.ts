@@ -15,6 +15,7 @@ import { runMarketListings } from './jobs/market-listings';
 import { runCardHashes } from './jobs/card-hashes';
 import { runReleaseReminders } from './jobs/release-reminders';
 import { runSecondhandPrices } from './jobs/secondhand';
+import { runCardNexusCards } from './jobs/card-cardnexus';
 import { runCardFrPrices } from './jobs/card-fr-prices';
 import { runCardWatch } from './jobs/card-watch';
 import { runNotificationQueue } from './jobs/notification-queue';
@@ -82,6 +83,10 @@ async function main() {
   const marketJob = exclusive(ctx, 'market', async () => {
     await runMarketJob(ctx);
     await runCardWatch(ctx);
+    // Prix des cartes en français sur CardNexus (une erreur n'arrête pas le reste).
+    await runCardNexusCards(ctx).catch((err: unknown) =>
+      ctx.logger.warn({ err }, 'CardNexus : prix des cartes indisponibles'),
+    );
   });
   const pokecardexJob = exclusive(ctx, 'pokecardex', async () => {
     await importPokecardex(ctx);

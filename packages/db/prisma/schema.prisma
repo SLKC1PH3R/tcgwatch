@@ -568,12 +568,21 @@ model Card {
   priceAvg30          Decimal?         @db.Decimal(10, 2)
   priceAvg7           Decimal?         @db.Decimal(10, 2)
   priceAvg1           Decimal?         @db.Decimal(10, 2)
+  /// « Prix moyen » du guide Cardmarket (moyenne des ventes, toutes langues).
+  priceAvg            Decimal?         @db.Decimal(10, 2)
   priceAt             DateTime?
   /// Annonces eBay en français (cartes possédées) : médiane, plus bas et nombre d'annonces.
   frPrice             Decimal?         @db.Decimal(10, 2)
   frPriceLow          Decimal?         @db.Decimal(10, 2)
   frPriceCount        Int?
   frPriceAt           DateTime?
+  /// Fiche consultée sans prix FR récent : la carte passe dans le prochain relevé eBay.
+  frRequestedAt       DateTime?
+  /// CardNexus (place de marché française) : annonce en français la moins chère en Europe et
+  /// nombre d'annonces en français, d'après le fichier des prix de CardNexus.
+  cnFrPrice           Decimal?         @db.Decimal(10, 2)
+  cnFrCount           Int?
+  cnFrAt              DateTime?
   /// Produit Cardmarket de la carte (via TCGdex) : cote quotidienne tirée du guide des prix.
   cardmarketId        Int?
   /// Dernière recherche de l'id Cardmarket (évite de redemander une carte sans cote).

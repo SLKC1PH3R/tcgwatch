@@ -7,7 +7,10 @@ describe('cardmarketQuote', () => {
       id: 'me06-130',
       name: 'Méga-Rayquaza-ex',
       variants_detailed: [
-        { type: 'holo', pricing: { cardmarket: { trend: 82.5, low: 70, avg7: 80, avg30: 85 } } },
+        {
+          type: 'holo',
+          pricing: { cardmarket: { trend: 82.5, low: 70, avg7: 80, avg30: 85, avg: 79 } },
+        },
       ],
     };
     expect(cardmarketQuote(card)).toEqual({
@@ -16,6 +19,7 @@ describe('cardmarketQuote', () => {
       low: 70,
       avg7: 80,
       avg30: 85,
+      avg: 79,
     });
     expect(cardmarketPrice(card)).toBe(82.5);
   });
@@ -32,6 +36,7 @@ describe('cardmarketQuote', () => {
       low: null,
       avg7: null,
       avg30: 12,
+      avg: null,
     });
     expect(cardmarketQuote({ id: 'y', name: 'Y' })).toBeNull();
   });

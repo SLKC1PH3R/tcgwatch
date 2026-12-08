@@ -104,6 +104,7 @@ export async function applyCardPrices(
             id: c.id,
             trend: q ? (q.trend ?? q.price) : null,
             low: q?.low ?? null,
+            avg: q?.avg ?? null,
             avg1: q?.avg1 ?? null,
             avg7: q?.avg7 ?? null,
             avg30: q?.avg30 ?? null,
@@ -116,9 +117,10 @@ export async function applyCardPrices(
     const chunk = rows.slice(i, i + CHUNK);
     await prisma.$executeRaw`
       UPDATE "Card" AS c SET "priceTrend" = v.trend, "priceLow" = v.low, "priceAvg1" = v.avg1,
-        "priceAvg7" = v.avg7, "priceAvg30" = v.avg30, "priceAt" = NOW()
+        "priceAvg7" = v.avg7, "priceAvg30" = v.avg30, "priceAvg" = v.avg, "priceAt" = NOW()
       FROM jsonb_to_recordset(${JSON.stringify(chunk)}::jsonb) AS v(
-        id text, trend numeric, low numeric, avg1 numeric, avg7 numeric, avg30 numeric)
+        id text, trend numeric, low numeric, avg numeric, avg1 numeric, avg7 numeric,
+        avg30 numeric)
       WHERE c.id = v.id`;
     // Historique quotidien (une ligne par carte cotée et par jour ; le dernier relevé du jour gagne).
     const priced = chunk.filter((r) => r.trend !== null);
