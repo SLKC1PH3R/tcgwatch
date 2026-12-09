@@ -136,7 +136,7 @@ export function AddMyProduct({
                 <Button type="button" variant="ghost" onClick={() => form.current?.close()}>
                   Annuler
                 </Button>
-                <Button type="submit">Ajouter à mes produits</Button>
+                <Button type="submit">Ajouter à mes produits suivis</Button>
               </div>
             </div>
           </form>

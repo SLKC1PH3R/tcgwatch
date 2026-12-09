@@ -97,8 +97,9 @@ export const GUIDES: Guide[] = [
             (réimpressions, extensions surproduites) ; l’état du film compte.
           </li>
           <li>
-            <b>Astuce</b> : suivez un produit avec un bon prix dans « Mes produits » ; la courbe et
-            la cote du marché montrent s’il s’échange au-dessus ou au-dessous du prix conseillé.
+            <b>Astuce</b> : suivez un produit avec un bon prix dans « Mes produits suivis » ; la
+            courbe et la cote du marché montrent s’il s’échange au-dessus ou au-dessous du prix
+            conseillé.
           </li>
         </ul>
         <h2>Les cartes à l’unité</h2>

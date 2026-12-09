@@ -25,7 +25,7 @@ import { removeMyProductAction, saveMyProductAction } from './actions';
 import { AddMyProduct, type MyProductOption } from './add-product';
 import { requireUser } from '@/lib/auth';
 
-export const metadata: Metadata = { title: 'Mes produits' };
+export const metadata: Metadata = { title: 'Mes produits suivis' };
 
 const VERDICT: Record<Verdict, { label: string; variant: 'success' | 'warning' | 'secondary' }> = {
   shop: { label: 'Bon prix en boutique', variant: 'success' },
@@ -107,7 +107,7 @@ export default async function MyProductsPage({ searchParams }: Props) {
   return (
     <FitPage>
       <PageHeader
-        title="Mes produits"
+        title="Mes produits suivis"
         description="Les produits que vous voulez acheter, avec votre « bon prix » : TCGWatch compare les boutiques, la cote Cardmarket et les annonces eBay, et vous alerte dès que l’un d’eux passe dessous."
       />
       <FormError message={erreur} />

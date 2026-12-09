@@ -151,7 +151,7 @@ export default async function ProductPage({ params, searchParams }: Props) {
               href="/produits"
               className="inline-flex items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
             >
-              <ArrowLeft className="size-4" /> Produits suivis
+              <ArrowLeft className="size-4" /> Tous les produits
             </Link>
             {product.images.length > 0 ? (
               <ProductGallery images={product.images} alt={product.name} />

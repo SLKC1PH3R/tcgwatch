@@ -330,16 +330,16 @@ export const NAV: NavEntry[] = [
         items: [
           {
             href: '/produits',
-            label: 'Produits suivis',
+            label: 'Tous les produits',
             icon: PackageSearch,
             hint: 'Stock et meilleur prix chez chaque revendeur',
             active: (p) => p === '/produits' || isProductSheet(p),
           },
           {
             href: '/produits/mes-produits',
-            label: 'Mes produits',
+            label: 'Mes produits suivis',
             icon: Star,
-            hint: 'Ton bon prix, les annonces et les alertes',
+            hint: 'Votre bon prix, les annonces et les alertes',
             active: exact('/produits/mes-produits'),
           },
           {

@@ -29,7 +29,7 @@ import {
 import { getProducts, type ListingDTO, type ProductDTO } from '@/lib/data/products';
 import { cn } from '@/lib/utils';
 
-export const metadata: Metadata = { title: 'Produits suivis' };
+export const metadata: Metadata = { title: 'Tous les produits' };
 
 type Dispo = 'tous' | 'stock' | 'precommande' | 'indisponible';
 const DISPOS: { key: Dispo; label: string }[] = [
@@ -101,7 +101,7 @@ export default async function ProductsPage({ searchParams }: Props) {
   return (
     <FitPage>
       <PageHeader
-        title="Produits suivis"
+        title="Tous les produits"
         description="Catalogue et fiches revendeurs mis à jour automatiquement. Les liens ouvrent la fiche du site : aucun achat automatique."
       />
 
@@ -189,7 +189,7 @@ export default async function ProductsPage({ searchParams }: Props) {
         {/* Liste */}
         <Card className={cn(fitCard, 'pb-0')}>
           <h2 className="px-5 font-display text-base font-semibold">
-            Produits suivis{' '}
+            Tous les produits{' '}
             <span className="font-sans text-sm font-semibold text-muted-foreground">
               · {products.length}
             </span>
