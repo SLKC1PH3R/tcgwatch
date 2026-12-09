@@ -60,10 +60,15 @@ export function ProductPicker({
   products,
   name = 'productId',
   id,
+  trigger,
+  onSelect,
 }: {
   products: ProductOption[];
   name?: string;
   id?: string;
+  /** Bouton d'ouverture à la place du champ de choix (le produit choisi part dans `onSelect`). */
+  trigger?: React.ReactNode;
+  onSelect?: (product: ProductOption) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -104,41 +109,52 @@ export function ProductPicker({
   const close = () => dialog.current?.close();
   const pick = (p: ProductOption) => {
     setSelected(p);
-    close();
+    // Avec `onSelect`, la fenêtre reste ouverte dessous : la fenêtre suivante s'ouvre
+    // par-dessus, et la fermer ramène au choix des produits.
+    if (onSelect) onSelect(p);
+    else close();
   };
 
   return (
     <>
-      <input type="hidden" name={name} value={selected?.id ?? ''} />
-      <button
-        id={id}
-        type="button"
-        onClick={open}
-        className="flex w-full items-center gap-3 rounded-lg border bg-secondary p-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        {selected ? (
-          <>
-            <Thumb src={selected.image} className="size-12" />
-            <span className="min-w-0 flex-1">
-              <span className="line-clamp-2 font-medium">{selected.name}</span>
-              <span className="block truncate text-xs text-muted-foreground">
-                {[PRODUCT_TYPE_LABELS[selected.type as ProductTypeKey], selected.extension?.name]
-                  .filter(Boolean)
-                  .join(' · ')}
+      {trigger ? (
+        <Button id={id} type="button" onClick={open}>
+          {trigger}
+        </Button>
+      ) : (
+        <input type="hidden" name={name} value={selected?.id ?? ''} />
+      )}
+      {!trigger && (
+        <button
+          id={id}
+          type="button"
+          onClick={open}
+          className="flex w-full items-center gap-3 rounded-lg border bg-secondary p-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          {selected ? (
+            <>
+              <Thumb src={selected.image} className="size-12" />
+              <span className="min-w-0 flex-1">
+                <span className="line-clamp-2 font-medium">{selected.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {[PRODUCT_TYPE_LABELS[selected.type as ProductTypeKey], selected.extension?.name]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
               </span>
-            </span>
-            <span className="shrink-0 text-xs text-primary">Changer</span>
-          </>
-        ) : (
-          <>
-            <span className="grid size-12 place-items-center rounded-md border border-dashed">
-              <Package className="size-5 text-muted-foreground" />
-            </span>
-            <span className="flex-1 font-medium">Choisir un produit…</span>
-            <ChevronRight className="size-4 text-muted-foreground" />
-          </>
-        )}
-      </button>
+              <span className="shrink-0 text-xs text-primary">Changer</span>
+            </>
+          ) : (
+            <>
+              <span className="grid size-12 place-items-center rounded-md border border-dashed">
+                <Package className="size-5 text-muted-foreground" />
+              </span>
+              <span className="flex-1 font-medium">Choisir un produit…</span>
+              <ChevronRight className="size-4 text-muted-foreground" />
+            </>
+          )}
+        </button>
+      )}
 
       <dialog
         ref={dialog}

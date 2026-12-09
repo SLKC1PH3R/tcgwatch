@@ -2,13 +2,7 @@ import { ExternalLink, MapPin, Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { prisma } from '@tcgwatch/db';
-import {
-  formatPercent,
-  formatPrice,
-  marketSearchQuery,
-  PRODUCT_TYPE_LABELS,
-  type ProductTypeKey,
-} from '@tcgwatch/shared';
+import { formatPercent, formatPrice, toNumber } from '@tcgwatch/shared';
 import { FitPage } from '@/components/fit-page';
 import { FormError } from '@/components/form-message';
 import { PageHeader } from '@/components/page-header';
@@ -16,7 +10,7 @@ import { Thumb } from '@/components/thumb';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input, NativeSelect } from '@/components/ui/input';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   getMyProducts,
@@ -28,6 +22,7 @@ import { fitCard, fitColumn, fitGrid, fitScroll } from '@/lib/fit';
 import { ago } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { removeMyProductAction, saveMyProductAction } from './actions';
+import { AddMyProduct, type MyProductOption } from './add-product';
 import { requireUser } from '@/lib/auth';
 
 export const metadata: Metadata = { title: 'Mes produits' };
@@ -62,22 +57,52 @@ export default async function MyProductsPage({ searchParams }: Props) {
         name: true,
         type: true,
         marketQuery: true,
-        extension: { select: { nameFr: true, setCode: true } },
+        msrp: true,
+        imageUrl: true,
+        extension: {
+          select: {
+            id: true,
+            nameFr: true,
+            setCode: true,
+            imageUrl: true,
+            symbolUrl: true,
+            releaseDate: true,
+          },
+        },
       },
       orderBy: { name: 'asc' },
     }),
   ]);
+  // Produits proposés à l'ajout (pas encore dans la liste), au format du sélecteur en image.
+  const followed = new Set(products.map((p) => p.id));
+  const choices: MyProductOption[] = options
+    .filter((o) => !followed.has(o.id))
+    .map((o) => ({
+      id: o.id,
+      name: o.name,
+      type: o.type,
+      image: o.imageUrl,
+      msrp: toNumber(o.msrp),
+      marketQuery: o.marketQuery,
+      extension: o.extension
+        ? {
+            id: o.extension.id,
+            name: o.extension.nameFr,
+            setCode: o.extension.setCode,
+            logo: o.extension.imageUrl ?? o.extension.symbolUrl,
+            releaseDate: o.extension.releaseDate?.toISOString() ?? null,
+          }
+        : null,
+    }));
   // Venu du bouton « Ajouter aux suivis » d'une fiche : produit présélectionné, nom de
   // recherche prérempli (modifiable), curseur sur le bon prix.
-  const preselected = options.find((o) => o.id === ajouter);
+  const preselected = ajouter && options.some((o) => o.id === ajouter) ? ajouter : undefined;
   const ebay = Boolean(process.env.EBAY_CLIENT_ID && process.env.EBAY_CLIENT_SECRET);
   const good = products.filter((p) => p.verdict === 'shop' || p.verdict === 'cardmarket');
   const fresh = listings.filter((l) => !l.auction && l.total <= l.target);
   const underOnly = ebayFilter === 'sous';
   const below = listings.filter((l) => l.total <= l.target);
   const shownListings = underOnly ? below : listings;
-  const byType = new Map<string, typeof options>();
-  for (const o of options) byType.set(o.type, [...(byType.get(o.type) ?? []), o]);
 
   return (
     <FitPage>
@@ -123,58 +148,7 @@ export default async function MyProductsPage({ searchParams }: Props) {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form
-              key={preselected?.id ?? 'new'}
-              action={saveMyProductAction}
-              className="grid gap-3 md:grid-cols-[minmax(0,2fr)_7rem_minmax(0,1fr)_auto] md:items-end"
-            >
-              <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="mp-product">Ajouter un produit</Label>
-                <NativeSelect
-                  id="mp-product"
-                  name="productId"
-                  required
-                  defaultValue={preselected?.id ?? ''}
-                >
-                  <option value="" disabled>
-                    Choisir…
-                  </option>
-                  {[...byType].map(([type, list]) => (
-                    <optgroup
-                      key={type}
-                      label={PRODUCT_TYPE_LABELS[type as ProductTypeKey] ?? type}
-                    >
-                      {list.map((o) => (
-                        <option key={o.id} value={o.id}>
-                          {o.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </NativeSelect>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mp-target">Bon prix (€)</Label>
-                <Input
-                  id="mp-target"
-                  name="targetPrice"
-                  inputMode="decimal"
-                  required
-                  placeholder="130"
-                  autoFocus={Boolean(preselected)}
-                />
-              </div>
-              <div className="min-w-0 space-y-1.5">
-                <Label htmlFor="mp-query">Nom de recherche (facultatif)</Label>
-                <Input
-                  id="mp-query"
-                  name="marketQuery"
-                  placeholder="ETB Nuit Noire"
-                  defaultValue={preselected ? marketSearchQuery(preselected) : undefined}
-                />
-              </div>
-              <Button type="submit">Ajouter</Button>
-            </form>
+            <AddMyProduct products={choices} preselected={preselected} />
           </CardContent>
           <CardContent className={fitScroll}>
             {products.length === 0 ? (
