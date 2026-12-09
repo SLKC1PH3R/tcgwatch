@@ -1,7 +1,7 @@
 'use client';
 
-import { ExternalLink, Globe, Heart, Lock, MapPin, Save } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ExternalLink, Globe, Heart, Lock, MapPin, Save, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { CopyButton } from '@/components/copy-button';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import { Label } from '@/components/ui/label';
 import { fitCard, fitGrid, fitScroll } from '@/lib/fit';
 import { accentColor, PROFILE_ACCENTS } from '@/lib/profile-accents';
 import { cn } from '@/lib/utils';
-import { saveProfileAction } from './actions';
+import { type AvatarResult, saveProfileAction, searchAvatarCardsAction } from './actions';
 
 export interface ProfileFormProps {
   profile: {
@@ -60,6 +60,10 @@ export function ProfileForm({ profile, avatars, showcases, url }: ProfileFormPro
   const initial = useRef<Record<string, string> | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [changes, setChanges] = useState(0);
+  // Carte choisie par la recherche (possédée ou non), ajoutée aux avatars proposés.
+  const [picked, setPicked] = useState<AvatarResult | null>(null);
+  const choices =
+    picked && !avatars.some((a) => a.id === picked.id) ? [picked, ...avatars] : avatars;
 
   useEffect(() => {
     if (!form.current) return;
@@ -75,12 +79,22 @@ export function ProfileForm({ profile, avatars, showcases, url }: ProfileFormPro
     setChanges(Object.keys(now).filter((k) => (now[k] ?? '') !== (base[k] ?? '')).length);
   };
 
+  // Carte choisie par la recherche : cochée, et comptée comme une modification.
+  useEffect(() => {
+    if (!picked || !form.current) return;
+    const radio = form.current.querySelector<HTMLInputElement>(
+      `input[name="profileAvatarCardId"][value="${CSS.escape(picked.id)}"]`,
+    );
+    if (radio) radio.checked = true;
+    update();
+  }, [picked]);
+
   // Aperçu : valeurs en cours de saisie (celles enregistrées tant que le formulaire charge).
   const v = (key: keyof ProfileFormProps['profile']) =>
     key in values ? values[key] || null : ((profile[key] as string | null) ?? null);
   const accent = accentColor(v('profileAccent'));
   const avatarId = v('profileAvatarCardId');
-  const avatar = avatars.find((a) => a.id === avatarId) ?? null;
+  const avatar = choices.find((a) => a.id === avatarId) ?? null;
   const live = Boolean(profile.profilePublic && url);
   const willBePublic =
     'profilePublic' in values ? values.profilePublic === 'on' : profile.profilePublic;
@@ -262,45 +276,43 @@ export function ProfileForm({ profile, avatars, showcases, url }: ProfileFormPro
             </fieldset>
             <fieldset>
               <legend className="mb-2 text-sm font-medium">Avatar</legend>
-              {avatars.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Ajoutez des cartes à votre collection pour en choisir une comme avatar.
-                </p>
-              ) : (
-                <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-4 xl:grid-cols-6">
-                  <label className="cursor-pointer" title="Pas d’avatar">
+              <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-4 xl:grid-cols-6">
+                <label className="cursor-pointer" title="Pas d’avatar">
+                  <input
+                    type="radio"
+                    name="profileAvatarCardId"
+                    value=""
+                    defaultChecked={!profile.profileAvatarCardId}
+                    className="peer sr-only"
+                  />
+                  <span className="grid aspect-[63/88] place-items-center rounded-md border border-dashed text-xs text-muted-foreground peer-checked:ring-2 peer-checked:ring-primary">
+                    Aucun
+                  </span>
+                </label>
+                <AvatarSearch onPick={setPicked} />
+                {choices.map((a) => (
+                  <label key={a.id} className="cursor-pointer" title={a.name}>
                     <input
                       type="radio"
                       name="profileAvatarCardId"
-                      value=""
-                      defaultChecked={!profile.profileAvatarCardId}
+                      value={a.id}
+                      defaultChecked={profile.profileAvatarCardId === a.id}
                       className="peer sr-only"
                     />
-                    <span className="grid aspect-[63/88] place-items-center rounded-md border border-dashed text-xs text-muted-foreground peer-checked:ring-2 peer-checked:ring-primary">
-                      Aucun
-                    </span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={a.image ?? undefined}
+                      alt={a.name}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      className="aspect-[63/88] w-full rounded-md bg-muted object-cover opacity-70 transition peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:opacity-100"
+                    />
                   </label>
-                  {avatars.map((a) => (
-                    <label key={a.id} className="cursor-pointer" title={a.name}>
-                      <input
-                        type="radio"
-                        name="profileAvatarCardId"
-                        value={a.id}
-                        defaultChecked={profile.profileAvatarCardId === a.id}
-                        className="peer sr-only"
-                      />
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={a.image ?? undefined}
-                        alt={a.name}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        className="aspect-[63/88] w-full rounded-md bg-muted object-cover opacity-70 transition peer-checked:opacity-100 peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring hover:opacity-100"
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Vos plus belles cartes, ou n’importe quelle carte avec « Choisir une carte ».
+              </p>
             </fieldset>
           </CardContent>
         </Card>
@@ -380,6 +392,111 @@ export function ProfileForm({ profile, avatars, showcases, url }: ProfileFormPro
           </CardContent>
         </Card>
       </form>
+    </>
+  );
+}
+
+/** Case « Choisir une carte » : recherche dans toutes les cartes, possédées ou non. */
+function AvatarSearch({ onPick }: { onPick: (card: AvatarResult) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [q, setQ] = useState('');
+  const [results, setResults] = useState<AvatarResult[]>([]);
+  const [pending, start] = useTransition();
+
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) return;
+    const timer = setTimeout(
+      () => start(async () => setResults(await searchAvatarCardsAction(term))),
+      250,
+    );
+    return () => clearTimeout(timer);
+  }, [q]);
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => dialog.current?.showModal()}
+        className="grid aspect-[63/88] place-items-center gap-1 rounded-md border border-dashed p-1 text-center text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
+      >
+        <span className="flex flex-col items-center gap-1">
+          <Search aria-hidden className="size-4" />
+          Choisir une carte
+        </span>
+      </button>
+      <dialog
+        ref={dialog}
+        aria-label="Choisir une carte comme avatar"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) dialog.current?.close();
+        }}
+        className="m-auto h-[min(40rem,calc(100dvh-2rem))] w-[min(52rem,calc(100vw-2rem))] rounded-2xl border bg-card p-0 text-card-foreground shadow-2xl backdrop:bg-black/60 backdrop:backdrop-blur-sm"
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex items-center gap-2 border-b p-3 sm:p-4">
+            <label className="flex h-11 flex-1 items-center gap-2 rounded-xl border bg-secondary px-3 focus-within:ring-2 focus-within:ring-ring">
+              <Search aria-hidden className="size-4 text-muted-foreground" />
+              <input
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Nom de la carte, extension ou numéro : Dracaufeu, Mentali 155…"
+                aria-label="Rechercher une carte"
+                className="h-full min-w-0 flex-1 bg-transparent text-sm outline-none"
+              />
+            </label>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Fermer"
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
+            </Button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+            {q.trim().length < 2 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                Toutes les cartes, possédées ou non : tapez au moins deux lettres.
+              </p>
+            ) : results.length === 0 ? (
+              <p className="py-10 text-center text-sm text-muted-foreground">
+                {pending ? 'Recherche…' : 'Aucune carte trouvée.'}
+              </p>
+            ) : (
+              <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5 md:grid-cols-6">
+                {results.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onPick(c);
+                        dialog.current?.close();
+                      }}
+                      className="group block w-full text-left"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={c.image ?? undefined}
+                        alt=""
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                        className="aspect-[63/88] w-full rounded-md bg-muted object-cover transition group-hover:ring-2 group-hover:ring-primary"
+                      />
+                      <span className="mt-1 block truncate text-xs font-medium">{c.name}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {c.release} · {c.localId}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      </dialog>
     </>
   );
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { prisma } from '@tcgwatch/db';
+import { tcgdexAsset } from '@tcgwatch/market';
 import { requireUser } from '@/lib/auth';
 import { firstIssue, formToObject } from '@/lib/form';
 import { PROFILE_ACCENTS } from '@/lib/profile-accents';
@@ -67,12 +68,11 @@ export async function saveProfileAction(formData: FormData) {
   ) {
     back(`erreur=${encodeURIComponent('Cette adresse est déjà prise')}`);
   }
-  // L'avatar doit être une carte possédée, la vitrine mise en avant une des siennes.
+  // L'avatar : n'importe quelle carte connue avec une image (possédée ou non) ; la vitrine
+  // mise en avant, une des siennes.
   const avatar =
     p.profileAvatarCardId &&
-    (await prisma.ownedCard.count({
-      where: { userId: user.id, cardId: p.profileAvatarCardId, quantity: { gt: 0 } },
-    }))
+    (await prisma.card.count({ where: { id: p.profileAvatarCardId, imageUrl: { not: null } } }))
       ? p.profileAvatarCardId
       : null;
   const featured =
@@ -111,4 +111,50 @@ export async function saveProfileAction(formData: FormData) {
     if (slug) revalidatePath(`/collectionneur/${slug}`, 'layout');
   }
   back('enregistre=1');
+}
+
+export interface AvatarResult {
+  id: string;
+  name: string;
+  localId: string;
+  release: string;
+  image: string | null;
+}
+
+/**
+ * Recherche d'une carte pour l'avatar, parmi toutes les cartes connues (possédées ou non) :
+ * chaque mot doit se trouver dans le nom, le numéro ou l'extension.
+ */
+export async function searchAvatarCardsAction(q: string): Promise<AvatarResult[]> {
+  await requireUser();
+  const words = q.trim().split(/\s+/).filter(Boolean).slice(0, 5);
+  if (words.length === 0 || q.trim().length < 2) return [];
+  const cards = await prisma.card.findMany({
+    where: {
+      imageUrl: { not: null },
+      AND: words.map((w) => ({
+        OR: [
+          { name: { contains: w, mode: 'insensitive' as const } },
+          { localId: w },
+          { release: { nameFr: { contains: w, mode: 'insensitive' as const } } },
+        ],
+      })),
+    },
+    orderBy: [{ priceTrend: { sort: 'desc', nulls: 'last' } }],
+    take: 36,
+    select: {
+      id: true,
+      name: true,
+      localId: true,
+      imageUrl: true,
+      release: { select: { nameFr: true } },
+    },
+  });
+  return cards.map((c) => ({
+    id: c.id,
+    name: c.name,
+    localId: c.localId,
+    release: c.release.nameFr,
+    image: tcgdexAsset(c.imageUrl ?? undefined, '/low.webp') ?? null,
+  }));
 }
