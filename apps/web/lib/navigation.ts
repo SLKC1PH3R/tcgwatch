@@ -9,7 +9,6 @@ import {
   FileText,
   FileUp,
   FlaskConical,
-  Gauge,
   GraduationCap,
   HandCoins,
   Layers,
@@ -109,14 +108,14 @@ export const NAV: NavEntry[] = [
       (p.startsWith('/collection') && !CARD_ADD_PAGES.some((h) => p.startsWith(h))),
     groups: [
       {
-        label: 'En bref',
+        label: 'Mon profil',
         items: [
           {
-            href: '/apercu',
-            label: 'Aperçu',
-            icon: Gauge,
-            hint: 'Valeur, alertes et livraison en un coup d’œil',
-            active: exact('/apercu'),
+            href: '/profil',
+            label: 'Mon profil',
+            icon: UserRound,
+            hint: 'Votre page de collectionneur, à personnaliser et partager',
+            active: (p) => p.startsWith('/profil'),
           },
         ],
       },
@@ -171,19 +170,6 @@ export const NAV: NavEntry[] = [
             icon: Sparkles,
             hint: 'Vos plus belles cartes, à partager par un lien',
             active: (p) => p.startsWith('/collection/cartes/vitrines'),
-          },
-        ],
-      },
-      {
-        label: 'Mon profil',
-        side: true,
-        items: [
-          {
-            href: '/profil',
-            label: 'Mon profil',
-            icon: UserRound,
-            hint: 'Ta page de collectionneur, à personnaliser et partager',
-            active: (p) => p.startsWith('/profil'),
           },
         ],
       },
