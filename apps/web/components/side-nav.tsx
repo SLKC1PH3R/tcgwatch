@@ -2,6 +2,7 @@
 
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import Link from 'next/link';
+import { IntentLink } from '@/components/intent-link';
 import { usePathname } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
@@ -73,7 +74,7 @@ export function SideNav({
             return (
               <Fragment key={entry.label}>
                 {divider && <span aria-hidden className="my-1.5 h-px w-8 bg-border" />}
-                <Link
+                <IntentLink
                   href={entry.href}
                   aria-label={entry.label}
                   aria-current={active ? 'page' : undefined}
@@ -81,7 +82,7 @@ export function SideNav({
                 >
                   <entry.icon aria-hidden className="size-5 text-(--space)" />
                   {tip}
-                </Link>
+                </IntentLink>
               </Fragment>
             );
           })}
@@ -136,11 +137,11 @@ export function SideNav({
                   {entry.section}
                 </span>
               )}
-              <Link
+              <IntentLink
                 href={entry.href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
+                  'relative flex h-11 items-center gap-3 rounded-xl px-3 text-[14.5px] font-medium text-foreground/80 transition-colors hover:bg-accent hover:text-foreground',
                   entry.tone,
                   active &&
                     'bg-accent font-semibold text-foreground shadow-[inset_3px_0_0_var(--space)]',
@@ -148,7 +149,7 @@ export function SideNav({
               >
                 <entry.icon aria-hidden className="size-5 text-(--space)" />
                 {entry.label}
-              </Link>
+              </IntentLink>
             </Fragment>
           );
         })}

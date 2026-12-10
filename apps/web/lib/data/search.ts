@@ -166,7 +166,7 @@ async function searchRemoteCards(q: string, words: string[]): Promise<CardHit[]>
   const name = q.trim();
   if (name.length < 3 || words.length > 3) return local;
   try {
-    const client = new TcgdexClient();
+    const client = TcgdexClient.forPage(4_000);
     const seen = new Set(local.map((c) => c.id));
     const briefs = (await client.searchCards(name, 60))
       .filter((b) => b.image && !seen.has(b.id))

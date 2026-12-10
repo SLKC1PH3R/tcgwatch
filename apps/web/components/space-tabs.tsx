@@ -2,6 +2,7 @@
 
 import { ChevronDown, Plus } from 'lucide-react';
 import Link from 'next/link';
+import { IntentLink } from '@/components/intent-link';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { NAV, isLinkActive, type NavGroup } from '@/lib/navigation';
@@ -43,18 +44,18 @@ export function SpaceTabs() {
                 const on = isLinkActive(link, path, params);
                 return (
                   <li key={link.href} className="shrink-0">
-                    <Link
+                    <IntentLink
                       href={link.href}
                       title={link.hint}
                       aria-current={on ? 'page' : undefined}
                       className={cn(
-                        'flex h-11 items-center rounded-t-lg px-3.5 text-sm font-medium whitespace-nowrap text-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground',
+                        'relative flex h-11 items-center rounded-t-lg px-3.5 text-sm font-medium whitespace-nowrap text-foreground/70 transition-colors hover:bg-accent/60 hover:text-foreground',
                         on &&
                           'bg-accent/40 font-semibold text-foreground shadow-[inset_0_-3px_0_var(--space)]',
                       )}
                     >
                       {link.label}
-                    </Link>
+                    </IntentLink>
                   </li>
                 );
               })}

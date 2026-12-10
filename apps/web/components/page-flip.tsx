@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
 
 /** Durée de l'animation (avec une marge), en millisecondes. */
-const FLIP_MS = 700;
+const FLIP_MS = 500;
 
 /**
  * Changement de page : la nouvelle page apparaît en fondu en profondeur (styles dans

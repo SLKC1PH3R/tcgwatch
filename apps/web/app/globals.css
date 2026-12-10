@@ -456,7 +456,26 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   [data-flip] > * {
-    animation: page-turn 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    animation: page-turn 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
     transform-origin: center top;
+  }
+}
+
+/* Lien cliqué dont la page charge encore (IntentLink). */
+@keyframes link-pending {
+  0% {
+    transform: scaleX(0);
+    transform-origin: left;
+  }
+  50% {
+    transform: scaleX(1);
+    transform-origin: left;
+  }
+  51% {
+    transform-origin: right;
+  }
+  100% {
+    transform: scaleX(0);
+    transform-origin: right;
   }
 }

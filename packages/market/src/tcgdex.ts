@@ -125,7 +125,17 @@ export class TcgdexClient {
     private readonly fetchImpl: typeof fetch = fetch,
     /** Attentes avant chaque nouvel essai quand TCGdex est indisponible (429, 5xx, réseau). */
     private readonly retryDelays: number[] = [2_000, 5_000, 15_000],
+    /** Délai maximal d'une requête, en millisecondes. */
+    private readonly timeoutMs = 20_000,
   ) {}
+
+  /**
+   * Client pour l'affichage d'une page : un seul essai, abandonné après quelques secondes. La
+   * page s'affiche alors avec les données en base plutôt que d'attendre TCGdex.
+   */
+  static forPage(timeoutMs = 2_500) {
+    return new TcgdexClient(TCGDEX_BASE_URL, fetch, [], timeoutMs);
+  }
 
   private async get<T>(path: string, schema: z.ZodType<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
@@ -134,7 +144,7 @@ export class TcgdexClient {
       try {
         res = await this.fetchImpl(`${this.baseUrl}${path}`, {
           headers: { accept: 'application/json', 'user-agent': 'TCGWatch (self-hosted)' },
-          signal: AbortSignal.timeout(20_000),
+          signal: AbortSignal.timeout(this.timeoutMs),
         });
       } catch (e) {
         error = e; // réseau ou délai dépassé : nouvel essai

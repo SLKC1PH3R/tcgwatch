@@ -14,12 +14,20 @@ export interface CardPoint {
   fr: number | null;
 }
 
+/** Âge maximal de la cote en base avant de relire la fiche TCGdex en direct. */
+const LIVE_TTL_MS = 24 * 3600_000;
+
 /**
  * Page d'une carte : fiche suivie (historique des cotes en base) et, si possible, la fiche
  * TCGdex du jour (image haute définition, extension, cotes actuelles).
  */
 export async function getCardPage(tcgdexId: string) {
-  const [tracked, live, local, daily] = await Promise.all([
+  const local = await getLocalCard(tcgdexId);
+  // Carte de l'encyclopédie cotée depuis moins d'un jour (relevé quotidien du worker) : la fiche
+  // s'affiche sans attendre TCGdex. Sinon, TCGdex quelques secondes au plus.
+  const fresh =
+    local?.imageUrl && local.priceAt && Date.now() - local.priceAt.getTime() < LIVE_TTL_MS;
+  const [tracked, live, daily] = await Promise.all([
     prisma.chaseCard.findUnique({
       where: { tcgdexId },
       include: {
@@ -27,8 +35,11 @@ export async function getCardPage(tcgdexId: string) {
         prices: { orderBy: { date: 'asc' } },
       },
     }),
-    new TcgdexClient().getCard(tcgdexId).catch(() => null),
-    getLocalCard(tcgdexId),
+    fresh
+      ? null
+      : TcgdexClient.forPage()
+          .getCard(tcgdexId)
+          .catch(() => null),
     prisma.cardPriceDaily.findMany({ where: { cardId: tcgdexId }, orderBy: { date: 'asc' } }),
   ]);
   if (!tracked && !live && !local) return null;
@@ -69,16 +80,26 @@ export async function getCardPage(tcgdexId: string) {
   const last = history.at(-1);
   const current: CardmarketQuote | null = live
     ? liveQuote
-    : last && last.trend !== null
+    : fresh && local.priceTrend !== null
       ? {
-          price: last.trend,
-          trend: last.trend,
-          low: last.low,
-          avg7: last.avg7,
-          avg30: last.avg30,
-          avg: toNumber(local?.priceAvg),
+          // Cote du jour en base (relevée par le worker, ou par la dernière visite).
+          price: toNumber(local.priceTrend)!,
+          trend: toNumber(local.priceTrend),
+          low: toNumber(local.priceLow),
+          avg7: last?.avg7 ?? null,
+          avg30: toNumber(local.priceAvg30),
+          avg: toNumber(local.priceAvg),
         }
-      : null;
+      : last && last.trend !== null
+        ? {
+            price: last.trend,
+            trend: last.trend,
+            low: last.low,
+            avg7: last.avg7,
+            avg30: last.avg30,
+            avg: toNumber(local?.priceAvg),
+          }
+        : null;
 
   return {
     tcgdexId,

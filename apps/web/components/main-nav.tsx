@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { IntentLink } from '@/components/intent-link';
 import { usePathname } from 'next/navigation';
 import { Fragment } from 'react';
 import { NAV } from '@/lib/navigation';
@@ -26,18 +26,18 @@ export function MainNav() {
                 className="mx-2 h-6 w-px self-center bg-border"
               />
             )}
-            <Link
+            <IntentLink
               href={entry.href}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-[14.5px] font-medium text-foreground/75 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                'relative flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-[14.5px] font-medium text-foreground/75 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
                 entry.tone,
                 active && 'bg-accent font-semibold text-foreground',
               )}
             >
               <entry.icon className="size-5 text-(--space)" />
               {entry.label}
-            </Link>
+            </IntentLink>
           </Fragment>
         );
       })}

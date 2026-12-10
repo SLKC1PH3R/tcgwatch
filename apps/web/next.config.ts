@@ -15,6 +15,10 @@ const nextConfig: NextConfig = {
   experimental: {
     // Upload des photos de collection via Server Actions.
     serverActions: { bodySizeLimit: '6mb' },
+    // Pages déjà visitées ou préchargées (survol du menu) : réaffichées sans attendre le serveur
+    // pendant 30 s (retour sur un onglet), 60 s pour un préchargement complet. Une action (ajout,
+    // modification) vide ce cache.
+    staleTimes: { dynamic: 30, static: 60 },
   },
   images: {
     // Images distantes (revendeurs, TCGdex) affichées telles quelles, sans optimisation serveur.
