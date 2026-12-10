@@ -18,11 +18,14 @@ const PER_RUN = 150;
 /** Recherches par jour au plus : le reste du quota eBay va au scellé. */
 const DAILY_MAX = 2500;
 const PAUSE_MS = 1500;
+/** Cartes que personne ne possède ni ne suit : prix rafraîchi une fois par semaine. */
+const CATALOG_REFRESH_DAYS = 7;
 
 /**
  * Prix français des cartes possédées (par au moins un utilisateur), des fiches consultées, puis
- * des cartes manquantes des extensions commencées : médiane des annonces eBay en français, prix
- * hors port. Une fois par jour et par carte, les plus anciennes d'abord.
+ * des cartes manquantes des extensions commencées, puis de toutes les autres cartes dans la
+ * limite du quota du jour : médiane des annonces eBay en français, prix hors port. Une fois par
+ * jour et par carte suivie (par semaine pour les autres), les plus anciennes d'abord.
  * Ce sont des prix demandés, pas des ventes : eBay réserve l'historique des ventes à ses
  * partenaires.
  */
@@ -101,8 +104,29 @@ export async function runCardFrPrices(
           take: limit - mine.length,
         })
       : [];
+  // Reste du quota du jour : toutes les autres cartes de l'encyclopédie, petit à petit (jamais
+  // relevées d'abord, extensions les plus récentes en tête), puis rafraîchies chaque semaine.
+  const taken = mine.length + viewed.length + wanted.length + missing.length;
+  const catalog =
+    taken < limit
+      ? await prisma.card.findMany({
+          where: {
+            OR: [
+              { frPriceAt: null },
+              { frPriceAt: { lt: new Date(today.getTime() - CATALOG_REFRESH_DAYS * 86_400_000) } },
+            ],
+          },
+          select,
+          orderBy: [
+            { frPriceAt: { sort: 'asc', nulls: 'first' } },
+            { release: { releaseDate: { sort: 'desc', nulls: 'last' } } },
+            { id: 'asc' },
+          ],
+          take: limit - taken,
+        })
+      : [];
   const seen = new Set<string>();
-  const cards = [...mine, ...viewed, ...wanted, ...missing]
+  const cards = [...mine, ...viewed, ...wanted, ...missing, ...catalog]
     .filter((c) => !seen.has(c.id) && seen.add(c.id))
     .slice(0, limit);
   let priced = 0;
