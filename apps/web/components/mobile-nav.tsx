@@ -78,115 +78,71 @@ export function MobileNav({ footer }: { footer?: React.ReactNode }) {
             </div>
             <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 py-4">
               <ul className="flex flex-col gap-1">
-                {NAV.map(({ label, section, icon: Icon, href, match, groups }, index) => {
-                  const active = match(path);
-                  // Titre de la grande catégorie avant sa première rubrique.
-                  const heading =
-                    index === 0 || NAV[index - 1]!.section !== section ? (
-                      <span
-                        className={cn(
-                          'block px-3 pb-1 text-xs font-semibold text-primary',
-                          index > 0 && 'mt-3 border-t border-border/60 pt-4',
-                        )}
-                      >
-                        {section}
-                      </span>
-                    ) : null;
-                  if (!groups) {
-                    return (
-                      <li key={label}>
-                        {heading}
-                        <Link
-                          href={href!}
-                          aria-current={active ? 'page' : undefined}
+                {NAV.map((entry, index) => {
+                  const active = entry.match(path);
+                  return (
+                    <li key={entry.label} className={entry.tone}>
+                      {/* Titre de la grande catégorie avant sa première rubrique. */}
+                      {(index === 0 || NAV[index - 1]!.section !== entry.section) && (
+                        <span
                           className={cn(
-                            'flex min-h-12 items-center gap-3 rounded-xl px-3 text-base font-semibold hover:bg-accent',
-                            active && 'bg-accent text-primary',
+                            'block px-3 pb-1 text-xs font-semibold text-primary',
+                            index > 0 && 'mt-3 border-t border-border/60 pt-4',
                           )}
                         >
-                          <Icon className="size-5 text-muted-foreground" aria-hidden />
-                          {label}
-                        </Link>
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={label}>
-                      {heading}
+                          {entry.section}
+                        </span>
+                      )}
                       <details open={active} className="group rounded-xl open:bg-card">
                         <summary
                           className={cn(
                             'flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-xl px-3 text-base font-semibold hover:bg-accent [&::-webkit-details-marker]:hidden',
-                            active && 'text-primary',
+                            active && 'text-(--space)',
                           )}
                         >
-                          <Icon className="size-5 text-muted-foreground" aria-hidden />
-                          <span className="flex-1">{label}</span>
+                          <entry.icon className="size-5 text-(--space)" />
+                          <span className="flex-1">{entry.label}</span>
                           <ChevronDown
                             aria-hidden
                             className="size-4 text-muted-foreground transition-transform group-open:rotate-180"
                           />
                         </summary>
-                        <div className="flex flex-col gap-3 px-3 pt-1 pb-3">
-                          {groups.map((g, i) => (
-                            <div key={i} className="flex flex-col gap-1">
-                              {g.label && (
-                                <span className="pt-1 pl-8 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-                                  {g.label}
-                                </span>
-                              )}
-                              <ul
-                                className={cn(
-                                  g.compact ? 'flex flex-wrap gap-2 pl-8' : 'flex flex-col gap-0.5',
-                                )}
-                              >
-                                {g.items.map((link) => {
-                                  const on = isLinkActive(link, path, params);
-                                  return (
-                                    <li key={link.href}>
-                                      <Link
-                                        href={link.href}
-                                        aria-current={on ? 'page' : undefined}
-                                        className={cn(
-                                          g.compact
-                                            ? 'flex min-h-10 items-center rounded-full border px-3.5 text-sm font-medium hover:bg-accent'
-                                            : 'flex min-h-11 items-center gap-3 rounded-lg py-1.5 pl-1 text-sm font-medium hover:bg-accent',
-                                          on &&
-                                            (g.compact
-                                              ? 'border-primary bg-primary text-primary-foreground hover:bg-primary/90'
-                                              : 'text-primary'),
-                                        )}
-                                      >
-                                        {g.compact ? (
-                                          link.label
-                                        ) : (
-                                          <>
-                                            {link.icon ? (
-                                              <link.icon
-                                                aria-hidden
-                                                className="size-4 shrink-0 text-muted-foreground"
-                                              />
-                                            ) : (
-                                              <span className="size-4 shrink-0" />
-                                            )}
-                                            <span className="flex flex-col">
-                                              {link.label}
-                                              {link.hint && (
-                                                <span className="text-xs font-normal text-muted-foreground">
-                                                  {link.hint}
-                                                </span>
-                                              )}
-                                            </span>
-                                          </>
-                                        )}
-                                      </Link>
-                                    </li>
-                                  );
-                                })}
-                              </ul>
-                            </div>
-                          ))}
-                        </div>
+                        <ul className="flex flex-col gap-0.5 px-3 pt-1 pb-3">
+                          {entry.groups
+                            .flatMap((g) => g.items)
+                            .map((link) => {
+                              const on = isLinkActive(link, path, params);
+                              return (
+                                <li key={link.href}>
+                                  <Link
+                                    href={link.href}
+                                    aria-current={on ? 'page' : undefined}
+                                    className={cn(
+                                      'flex min-h-11 items-center gap-3 rounded-lg py-1.5 pl-1 text-sm font-medium hover:bg-accent',
+                                      on && 'text-(--space)',
+                                    )}
+                                  >
+                                    {link.icon ? (
+                                      <link.icon
+                                        aria-hidden
+                                        className="size-4 shrink-0 text-muted-foreground"
+                                      />
+                                    ) : (
+                                      <span className="size-4 shrink-0" />
+                                    )}
+                                    <span className="flex flex-col">
+                                      {link.label}
+                                      {link.hint && (
+                                        <span className="text-xs font-normal text-muted-foreground">
+                                          {link.hint}
+                                        </span>
+                                      )}
+                                    </span>
+                                  </Link>
+                                </li>
+                              );
+                            })}
+                        </ul>
                       </details>
                     </li>
                   );

@@ -2,7 +2,6 @@ import {
   Activity,
   BadgePercent,
   Bell,
-  BookOpen,
   Calculator,
   CalendarDays,
   ChartLine,
@@ -24,6 +23,7 @@ import {
   Receipt,
   Repeat,
   Scale,
+  Settings,
   ScanLine,
   Sparkles,
   Star,
@@ -32,15 +32,22 @@ import {
   UserRound,
   Vault,
   Wallet,
-  Wrench,
   Zap,
   type LucideIcon,
 } from 'lucide-react';
-import { PRICE_CATEGORIES } from '@tcgwatch/shared';
+import type { ComponentType } from 'react';
+import {
+  BinderGlyph,
+  BookGlyph,
+  HomeGlyph,
+  MarketGlyph,
+  ShopGlyph,
+  ValueGlyph,
+} from '@/components/space-icons';
 
 /**
  * Plan du site : une seule source pour le menu principal (ordinateur), le menu mobile
- * et le fil d'Ariane des pages.
+ * et les onglets des pages.
  */
 
 export interface NavLink {
@@ -56,10 +63,8 @@ export interface NavLink {
 
 export interface NavGroup {
   label?: string;
-  /** Liens affichés en pastilles compactes (ex. types de produit). */
-  compact?: boolean;
-  /** Dans un menu à plus de deux groupes : groupe placé dans la colonne de droite. */
-  side?: boolean;
+  /** Actions (pas des onglets) : regroupées dans un bouton à droite des onglets. */
+  action?: boolean;
   items: NavLink[];
 }
 
@@ -71,56 +76,82 @@ export interface NavEntry {
   label: string;
   /** Grande catégorie du menu (séparateurs et titres). */
   section: NavSection;
-  icon: LucideIcon;
-  /** Lien direct (entrée sans sous-menu). */
-  href?: string;
-  /** Section à laquelle appartient la page courante. */
+  icon: ComponentType<{ className?: string }>;
+  /**
+   * Couleur de l'espace (icône, onglet actif) : variable CSS --space, plus foncée en thème clair
+   * pour rester lisible.
+   */
+  tone: string;
+  /** Page d'arrivée de l'espace (premier onglet). */
+  href: string;
+  /** Espace auquel appartient la page courante. */
   match: (path: string) => boolean;
-  groups?: NavGroup[];
+  /** Onglets de l'espace, par groupes (séparés par un trait). */
+  groups: NavGroup[];
 }
 
 const exact = (href: string) => (path: string) => path === href;
-/** Pages d'ajout de cartes (menu Cartes) ; le reste de /collection va dans Mon profil. */
-const CARD_ADD_PAGES = [
-  '/collection/cartes/ajout-rapide',
-  '/collection/cartes/import',
-  '/collection/cartes/scanner',
+/** Pages de valeur de la collection (espace Valeur) ; le reste de /collection va dans Collection. */
+const VALUE_PAGES = [
+  '/collection/cartes/achats',
+  '/collection/cartes/a-revendre',
+  '/collection/bilan',
 ];
 const isProductSheet = (p: string) =>
   /^\/produits\/[^/]+$/.test(p) &&
   !['/produits/prix', '/produits/bons-plans', '/produits/mes-produits'].includes(p);
 
+/**
+ * Six espaces, une page chacun : le menu n'a plus de sous-menus, les sous-pages sont des
+ * onglets en haut de la page de l'espace.
+ */
 export const NAV: NavEntry[] = [
   {
     label: 'Accueil',
     section: 'Mon espace',
-    icon: LayoutDashboard,
+    icon: HomeGlyph,
+    tone: '[--space:#4f5bd5] dark:[--space:#9aa8ff]',
     href: '/',
-    match: (p) => p === '/',
-  },
-  {
-    label: 'Mon profil',
-    section: 'Mon espace',
-    icon: UserRound,
     match: (p) =>
-      p.startsWith('/profil') ||
-      p === '/apercu' ||
-      (p.startsWith('/collection') && !CARD_ADD_PAGES.some((h) => p.startsWith(h))),
+      p === '/' || p === '/apercu' || p.startsWith('/calendrier') || p.startsWith('/alertes'),
     groups: [
       {
-        label: 'Mon profil',
         items: [
           {
-            href: '/profil',
-            label: 'Mon profil',
-            icon: UserRound,
-            hint: 'Votre page de collectionneur, à personnaliser et partager',
-            active: (p) => p.startsWith('/profil'),
+            href: '/',
+            label: 'Tableau de bord',
+            icon: LayoutDashboard,
+            hint: 'Votre collection, vos alertes et les sorties en un coup d’œil',
+            active: (p) => p === '/' || p === '/apercu',
+          },
+          {
+            href: '/calendrier',
+            label: 'Sorties',
+            icon: CalendarDays,
+            hint: 'Calendrier des prochaines extensions et produits',
+            active: (p) => p.startsWith('/calendrier'),
+          },
+          {
+            href: '/alertes',
+            label: 'Alertes',
+            icon: Bell,
+            hint: 'Tout ce qui vous a été envoyé, et les réglages',
+            active: (p) => p.startsWith('/alertes'),
           },
         ],
       },
+    ],
+  },
+  {
+    label: 'Collection',
+    section: 'Mon espace',
+    icon: BinderGlyph,
+    tone: '[--space:#a16207] dark:[--space:#f5c84b]',
+    href: '/collection/cartes',
+    match: (p) => p.startsWith('/collection') && !VALUE_PAGES.some((h) => p.startsWith(h)),
+    groups: [
       {
-        label: 'Ma collection de cartes',
+        label: 'Cartes',
         items: [
           {
             href: '/collection/cartes',
@@ -138,31 +169,17 @@ export const NAV: NavEntry[] = [
           },
           {
             href: '/collection/cartes/manquantes',
-            label: 'Ce qu’il me manque',
+            label: 'Il me manque',
             icon: ListChecks,
             hint: 'Coût pour finir vos sets, liste d’achat et alertes',
             active: exact('/collection/cartes/manquantes'),
           },
           {
-            href: '/collection/cartes/achats',
-            label: 'Achats et plus-value',
-            icon: Receipt,
-            hint: 'Lots, cartes achetées à l’unité et leur valeur',
-            active: exact('/collection/cartes/achats'),
-          },
-          {
             href: '/collection/cartes/doublons',
-            label: 'Doublons à échanger',
+            label: 'Doublons',
             icon: Repeat,
             hint: 'Vos doubles, vos recherches et un lien d’échange',
             active: exact('/collection/cartes/doublons'),
-          },
-          {
-            href: '/collection/cartes/a-revendre',
-            label: 'À revendre en France',
-            icon: Scale,
-            hint: 'Vos cartes plus chères sur eBay FR que sur Cardmarket',
-            active: exact('/collection/cartes/a-revendre'),
           },
           {
             href: '/collection/cartes/vitrines',
@@ -174,8 +191,7 @@ export const NAV: NavEntry[] = [
         ],
       },
       {
-        label: 'Ma collection scellée',
-        side: true,
+        label: 'Scellé',
         items: [
           {
             href: '/collection',
@@ -186,24 +202,10 @@ export const NAV: NavEntry[] = [
           },
           {
             href: '/collection/commandes',
-            label: 'Commandes en cours',
+            label: 'Commandes',
             icon: Truck,
             hint: 'Précommandes et livraisons attendues',
             active: (p) => p.startsWith('/collection/commandes'),
-          },
-          {
-            href: '/collection/bilan',
-            label: 'Bilan des reventes',
-            icon: HandCoins,
-            hint: 'Plus-values réalisées de l’année, en CSV ou PDF',
-            active: (p) => p.startsWith('/collection/bilan'),
-          },
-          {
-            href: '/inventaire',
-            label: 'Inventaire (assurance)',
-            icon: FileText,
-            hint: 'Collection datée, valeur et prix payé, en PDF',
-            active: exact('/inventaire'),
           },
           {
             href: '/collection/ouvertures',
@@ -214,68 +216,9 @@ export const NAV: NavEntry[] = [
           },
         ],
       },
-    ],
-  },
-  {
-    label: 'Calendrier',
-    section: 'Mon espace',
-    icon: CalendarDays,
-    href: '/calendrier',
-    match: (p) => p.startsWith('/calendrier'),
-  },
-  {
-    label: 'Encyclopédie',
-    section: 'Pokédex',
-    icon: BookOpen,
-    match: (p) =>
-      ['/series', '/extensions', '/cartes', '/guides', '/methode'].some((h) => p.startsWith(h)),
-    groups: [
       {
-        items: [
-          {
-            href: '/series',
-            label: 'Par produit',
-            icon: Package,
-            hint: 'Séries, extensions et leurs produits scellés',
-            active: (p, q) =>
-              p === '/series' || (p.startsWith('/extensions') && q.get('onglet') !== 'cartes'),
-          },
-          {
-            href: '/series/cartes',
-            label: 'Par cartes',
-            icon: Layers,
-            hint: 'Valeur des cartes de chaque extension',
-            active: (p, q) =>
-              p === '/series/cartes' ||
-              p.startsWith('/cartes') ||
-              (p.startsWith('/extensions') && q.get('onglet') === 'cartes'),
-          },
-          {
-            href: '/guides',
-            label: 'Guides',
-            icon: GraduationCap,
-            hint: 'Repérer les faux, scellé ou cartes, FR ou JP',
-            active: (p) => p.startsWith('/guides'),
-          },
-          {
-            href: '/methode',
-            label: 'Méthode',
-            icon: FlaskConical,
-            hint: 'D’où viennent les prix et comment ils sont calculés',
-            active: (p) => p.startsWith('/methode'),
-          },
-        ],
-      },
-    ],
-  },
-  {
-    label: 'Cartes',
-    section: 'Pokédex',
-    icon: Layers,
-    match: (p) => CARD_ADD_PAGES.some((h) => p.startsWith(h)),
-    groups: [
-      {
-        label: 'Ajouter des cartes',
+        label: 'Ajouter',
+        action: true,
         items: [
           {
             href: '/collection/cartes/ajout-rapide',
@@ -303,16 +246,91 @@ export const NAV: NavEntry[] = [
     ],
   },
   {
-    label: 'Produits scellés',
+    label: 'Valeur',
+    section: 'Mon espace',
+    icon: ValueGlyph,
+    tone: '[--space:#047857] dark:[--space:#6ee7b7]',
+    href: '/collection/cartes/achats',
+    match: (p) => VALUE_PAGES.some((h) => p.startsWith(h)),
+    groups: [
+      {
+        items: [
+          {
+            href: '/collection/cartes/achats',
+            label: 'Plus-value',
+            icon: Receipt,
+            hint: 'Lots, cartes achetées à l’unité et leur valeur',
+            active: exact('/collection/cartes/achats'),
+          },
+          {
+            href: '/collection/cartes/a-revendre',
+            label: 'À revendre',
+            icon: Scale,
+            hint: 'Vos cartes plus chères sur eBay FR que sur Cardmarket',
+            active: exact('/collection/cartes/a-revendre'),
+          },
+          {
+            href: '/collection/bilan',
+            label: 'Bilan des reventes',
+            icon: HandCoins,
+            hint: 'Plus-values réalisées de l’année, en CSV ou PDF',
+            active: (p) => p.startsWith('/collection/bilan'),
+          },
+          {
+            href: '/inventaire',
+            label: 'Inventaire',
+            icon: FileText,
+            hint: 'Collection datée, valeur et prix payé, en PDF (assurance)',
+            active: exact('/inventaire'),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Pokédex',
+    section: 'Pokédex',
+    icon: BookGlyph,
+    tone: '[--space:#be185d] dark:[--space:#f9a8d4]',
+    href: '/series',
+    match: (p) => ['/series', '/extensions', '/cartes'].some((h) => p.startsWith(h)),
+    groups: [
+      {
+        items: [
+          {
+            href: '/series',
+            label: 'Par produit',
+            icon: Package,
+            hint: 'Séries, extensions et leurs produits scellés',
+            active: (p, q) =>
+              p === '/series' || (p.startsWith('/extensions') && q.get('onglet') !== 'cartes'),
+          },
+          {
+            href: '/series/cartes',
+            label: 'Par cartes',
+            icon: Layers,
+            hint: 'Valeur des cartes de chaque extension',
+            active: (p, q) =>
+              p === '/series/cartes' ||
+              p.startsWith('/cartes') ||
+              (p.startsWith('/extensions') && q.get('onglet') === 'cartes'),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Boutiques',
     section: 'Stocks',
-    icon: Package,
+    icon: ShopGlyph,
+    tone: '[--space:#0369a1] dark:[--space:#7dd3fc]',
+    href: '/produits',
     match: (p) =>
       (p.startsWith('/produits') && !p.startsWith('/produits/prix')) ||
       p.startsWith('/retours-en-stock') ||
-      p.startsWith('/alertes'),
+      p.startsWith('/revendeurs'),
     groups: [
       {
-        label: 'Suivre et acheter',
         items: [
           {
             href: '/produits',
@@ -323,7 +341,7 @@ export const NAV: NavEntry[] = [
           },
           {
             href: '/produits/mes-produits',
-            label: 'Mes produits suivis',
+            label: 'Mes suivis',
             icon: Star,
             hint: 'Votre bon prix, les annonces et les alertes',
             active: exact('/produits/mes-produits'),
@@ -343,11 +361,11 @@ export const NAV: NavEntry[] = [
             active: exact('/produits/bons-plans'),
           },
           {
-            href: '/alertes',
-            label: 'Alertes',
-            icon: Bell,
-            hint: 'Tout ce qui vous a été envoyé, et les réglages',
-            active: (p) => p.startsWith('/alertes'),
+            href: '/revendeurs',
+            label: 'Revendeurs',
+            icon: Store,
+            hint: 'Boutiques suivies, frais de port et fiabilité',
+            active: (p) => p.startsWith('/revendeurs'),
           },
         ],
       },
@@ -356,71 +374,42 @@ export const NAV: NavEntry[] = [
   {
     label: 'Marché',
     section: 'Stocks',
-    icon: ChartLine,
-    match: (p) => p.startsWith('/marche') || p.startsWith('/produits/prix'),
+    icon: MarketGlyph,
+    tone: '[--space:#c2410c] dark:[--space:#fdba74]',
+    href: '/marche',
+    match: (p) =>
+      p.startsWith('/marche') || p.startsWith('/produits/prix') || p.startsWith('/calculateurs'),
     groups: [
       {
         label: 'Tendances',
         items: [
           {
             href: '/marche',
-            label: 'Prix du marché',
+            label: 'Prix',
             icon: ChartLine,
             hint: 'Cote des produits et des cartes phares',
             active: (p) => p === '/marche',
           },
           {
             href: '/marche/indice',
-            label: 'Indice du marché',
+            label: 'Indice',
             icon: Activity,
             hint: 'Tendance globale, plus fortes hausses et baisses',
             active: (p) => p.startsWith('/marche/indice'),
           },
           {
             href: '/marche/ruptures',
-            label: 'Ruptures en cours',
+            label: 'Ruptures',
             icon: PackageX,
             hint: 'Produits épuisés dans plusieurs boutiques à la fois',
             active: (p) => p.startsWith('/marche/ruptures'),
           },
-        ],
-      },
-      {
-        label: 'Prix par type',
-        compact: true,
-        items: [
-          { href: '/produits/prix', label: 'Tous les types', active: exact('/produits/prix') },
-          ...PRICE_CATEGORIES.map((c) => ({
-            href: `/produits/prix/${c.key}`,
-            label: c.label,
-            hint: c.title,
-            active: exact(`/produits/prix/${c.key}`),
-          })),
           {
-            href: '/produits/prix/cartes',
-            label: 'Cartes à l’unité',
-            hint: 'Cote des cartes',
-            active: exact('/produits/prix/cartes'),
-          },
-        ],
-      },
-    ],
-  },
-  {
-    label: 'Outils',
-    section: 'Stocks',
-    icon: Wrench,
-    match: (p) => p.startsWith('/revendeurs') || p.startsWith('/calculateurs'),
-    groups: [
-      {
-        label: 'Boutiques',
-        items: [
-          {
-            href: '/revendeurs',
-            label: 'Revendeurs',
-            icon: Store,
-            hint: 'Boutiques suivies, frais de port et fiabilité',
-            active: (p) => p.startsWith('/revendeurs'),
+            href: '/produits/prix',
+            label: 'Par type',
+            icon: Layers,
+            hint: 'Cote par type de produit : display, ETB, coffret…',
+            active: (p) => p.startsWith('/produits/prix'),
           },
         ],
       },
@@ -436,7 +425,7 @@ export const NAV: NavEntry[] = [
           },
           {
             href: '/calculateurs/budget',
-            label: 'Quoi acheter avec mon budget ?',
+            label: 'Mon budget',
             icon: Wallet,
             hint: 'Les meilleurs achats pour une somme donnée',
             active: (p) => p.startsWith('/calculateurs/budget'),
@@ -454,6 +443,14 @@ export const NAV: NavEntry[] = [
   },
 ];
 
+/** Liens hors des espaces : menu du compte (avatar) et bas du menu mobile. */
+export const ACCOUNT_LINKS = [
+  { href: '/profil', label: 'Mon profil', icon: UserRound },
+  { href: '/compte', label: 'Mon compte', icon: Settings },
+  { href: '/guides', label: 'Guides', icon: GraduationCap },
+  { href: '/methode', label: 'Méthode des prix', icon: FlaskConical },
+];
+
 export function isLinkActive(link: NavLink, path: string, params: URLSearchParams) {
   return link.active ? link.active(path, params) : path === link.href;
 }
@@ -461,7 +458,7 @@ export function isLinkActive(link: NavLink, path: string, params: URLSearchParam
 /** Section et sous-page courantes, pour le fil d'Ariane. */
 export function currentLocation(path: string, params: URLSearchParams) {
   const entry = NAV.find((e) => e.match(path));
-  if (!entry?.groups) return null;
+  if (!entry) return null;
   for (const group of entry.groups) {
     const link = group.items.find((l) => isLinkActive(l, path, params));
     if (link) return { entry, group, link };

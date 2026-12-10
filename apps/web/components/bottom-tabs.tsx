@@ -24,7 +24,12 @@ const TABS = [
     label: 'Mes cartes',
     icon: Layers,
     active: (p: string) =>
-      p.startsWith('/collection/cartes') && !p.startsWith('/collection/cartes/scanner'),
+      p.startsWith('/collection/cartes') &&
+      ![
+        '/collection/cartes/scanner',
+        '/collection/cartes/achats',
+        '/collection/cartes/a-revendre',
+      ].some((h) => p.startsWith(h)),
   },
   {
     href: '/profil',

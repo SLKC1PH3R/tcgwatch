@@ -1,4 +1,4 @@
-import { BookOpen, Plus, ScanLine, Sparkles } from 'lucide-react';
+import { Sparkles } from 'lucide-react';
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
@@ -44,34 +44,6 @@ export default async function MyCardsPage() {
       <PageHeader
         title="Mes cartes"
         description="Votre collection de cartes : valeur à la cote Cardmarket du jour, avancement de chaque extension et derniers ajouts."
-        actions={
-          <>
-            <Button asChild variant="outline">
-              <Link href="/collection/cartes/classeurs">
-                <BookOpen /> Classeurs
-              </Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/collection/cartes/vitrines">Vitrines</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/collection/cartes/manquantes">Ce qu’il me manque</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/collection/cartes/achats">Achats</Link>
-            </Button>
-            <Button asChild variant="outline">
-              <Link href="/collection/cartes/scanner">
-                <ScanLine /> Scanner
-              </Link>
-            </Button>
-            <Button asChild>
-              <Link href="/collection/cartes/ajout-rapide">
-                <Plus /> Ajout rapide
-              </Link>
-            </Button>
-          </>
-        }
       />
 
       <div className="card-frame grid shrink-0 overflow-hidden rounded-[1.375rem] border bg-card sm:grid-cols-2 xl:grid-cols-4 [&>*]:border-border max-sm:[&>*+*]:border-t xl:[&>*+*]:border-l sm:[&>*:nth-child(even)]:border-l sm:[&>*:nth-child(n+3)]:border-t xl:[&>*:nth-child(n+3)]:border-t-0">

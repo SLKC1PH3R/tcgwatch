@@ -15,7 +15,10 @@ import { MobileNav } from '@/components/mobile-nav';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { VerifyBanner } from '@/components/verify-banner';
 import { parseTheme } from '@/lib/theme';
-import { PageTrail } from '@/components/page-trail';
+import { PageFlip } from '@/components/page-flip';
+import { SpaceTabs } from '@/components/space-tabs';
+import { AccountMenu } from '@/components/account-menu';
+import { ACCOUNT_LINKS } from '@/lib/navigation';
 import { SearchBox } from '@/components/search-box';
 import { SideNav } from '@/components/side-nav';
 import { MENU_COOKIE, MENU_RAIL_COOKIE, parseMenuLayout } from '@/lib/menu-layout';
@@ -134,23 +137,28 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                   </span>
                 )}
               </Link>
-              <Link
-                href="/compte"
-                className="hidden max-w-40 truncate text-sm text-muted-foreground hover:text-foreground xl:inline"
-                title={`${user.email} — mon compte`}
-              >
-                {user.name ?? user.email}
-              </Link>
-              {/* Sur mobile, la déconnexion est en bas du menu plein écran. */}
-              <form action={logoutAction} className="hidden lg:block">
-                <Button type="submit" variant="ghost" size="icon" aria-label="Se déconnecter">
-                  <LogOut />
-                </Button>
-              </form>
+              {/* Profil, compte, aide et déconnexion derrière l'avatar ; sur mobile, en bas du
+                menu plein écran. */}
+              <AccountMenu name={user.name ?? user.email} className="hidden lg:block" />
               <Suspense>
                 <MobileNav
                   footer={
                     <>
+                      <nav
+                        aria-label="Compte et aide"
+                        className="flex flex-wrap gap-2 border-t border-border/60 px-4 pt-3"
+                      >
+                        {ACCOUNT_LINKS.filter((l) => l.href !== '/compte').map((l) => (
+                          <Link
+                            key={l.href}
+                            href={l.href}
+                            className="flex min-h-10 items-center gap-2 rounded-full border px-3.5 text-sm font-medium hover:bg-accent"
+                          >
+                            <l.icon aria-hidden className="size-4 text-muted-foreground" />
+                            {l.label}
+                          </Link>
+                        ))}
+                      </nav>
                       <div className="border-t border-border/60 px-4 pt-3 empty:hidden">
                         <InstallAppButton variant="secondary" className="w-full" />
                       </div>
@@ -183,9 +191,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             </div>
           )}
           <Suspense>
-            <PageTrail />
+            <SpaceTabs />
           </Suspense>
-          {children}
+          <PageFlip>{children}</PageFlip>
         </main>
         <BottomTabs />
       </div>
