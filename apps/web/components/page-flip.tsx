@@ -3,13 +3,12 @@
 import { usePathname } from 'next/navigation';
 import { useLayoutEffect, useRef } from 'react';
 
-/** Durée de l'animation la plus longue (dernière carte retournée), en millisecondes. */
-const FLIP_MS = 1100;
+/** Durée de l'animation (avec une marge), en millisecondes. */
+const FLIP_MS = 700;
 
 /**
- * Changement de page : les cartes et tuiles de la nouvelle page se retournent l'une après
- * l'autre, comme un booster qu'on découvre (styles dans globals.css, [data-flip]). Rien au
- * premier affichage, ni pour les éléments ajoutés ensuite (filtres, « voir plus »).
+ * Changement de page : la nouvelle page apparaît en fondu en profondeur (styles dans
+ * globals.css, [data-flip]). Rien au premier affichage.
  */
 export function PageFlip({ children }: { children: React.ReactNode }) {
   const path = usePathname();
