@@ -20,7 +20,7 @@ export function findReleaseDate(text: string): Date | undefined {
 const PREORDER_RE = /pr[ée]-?command(?:er|ez)\b/i;
 const ADD_TO_CART_RE = /ajouter\s+(?:au|à mon|a mon)\s+panier/i;
 const OUT_OF_STOCK_RE =
-  /rupture|[ée]puis[ée]|indisponible|plus disponible|bient[ôo]t disponible|[àa] venir|me pr[ée]venir|m['’]alerter|pr[ée]venez-moi|m['’]avertir/i;
+  /rupture|[ée]puis[ée]|indisponible|plus disponible|plus en stock|hors stock|bient[ôo]t disponible|[àa] venir|me pr[ée]venir|m['’]alerter|pr[ée]venez-moi|m['’]avertir/i;
 
 /**
  * Déduit la disponibilité à partir des libellés d'action (boutons) d'une zone produit.

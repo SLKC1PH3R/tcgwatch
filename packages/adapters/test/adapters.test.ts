@@ -240,6 +240,42 @@ describe('PrestaShop générique (fixtures réelles)', () => {
   });
 });
 
+describe('PrestaShop : rupture affichée malgré un JSON-LD InStock (PokemonCarte)', () => {
+  const page = (zone: string) => `<html><head>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Coffret Ultra Premium Noctali","offers":{"@type":"Offer","price":"314.93","priceCurrency":"EUR","availability":"https://schema.org/InStock"}}</script>
+    </head><body><main>
+    <form id="add-to-cart-or-refresh">
+      <div class="product-prices"><div class="current-price"><span content="314.93">314,93 €</span></div></div>
+      <button class="btn add-to-cart" data-button-action="add-to-cart">Ajouter au panier</button>
+      ${zone}
+    </form></main></body></html>`;
+  const url = 'https://www.pokemoncarte.com/x/11678-coffret-noctali.html';
+
+  it('« Ce produit n’est plus en stock » → rupture', () => {
+    const r = parseGeneric(
+      page('<span id="product-availability">Ce produit n\'est plus en stock</span>'),
+      url,
+    );
+    expect(r.availability).toBe('OUT_OF_STOCK');
+    expect(r.price).toBe(314.93);
+  });
+
+  it('bloc « Prévenez-moi lorsque le produit est disponible » → rupture', () => {
+    const r = parseGeneric(
+      page(
+        '<span id="product-availability">Attention : dernières pièces en stock !</span><div class="js-mailalert"><button>Prévenez-moi lorsque le produit est disponible</button></div>',
+      ),
+      url,
+    );
+    expect(r.availability).toBe('OUT_OF_STOCK');
+  });
+
+  it('sans signal de rupture visible, le JSON-LD reste la référence', () => {
+    const r = parseGeneric(page('<span id="product-availability">En stock</span>'), url);
+    expect(r.availability).toBe('IN_STOCK');
+  });
+});
+
 describe('E.Leclerc via JSON-LD (fixture réelle)', () => {
   it('EAN normalisé, galerie, marque et rayon', () => {
     const r = parseGeneric(

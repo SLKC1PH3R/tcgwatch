@@ -20,7 +20,7 @@ export function parseGeneric(html: string, url: string): ListingResult {
   const $ = load(html);
   const jsonLd = parseJsonLdFrom($, url);
   const microdata = parseMicrodata($, url);
-  const prestashop = parsePrestaShop($);
+  const { visibleOut, ...prestashop } = parsePrestaShop($);
   const woocommerce = parseWooCommerce($);
   const shopify = parseShopify($);
   const og = parseOpenGraph($, url);
@@ -41,7 +41,9 @@ export function parseGeneric(html: string, url: string): ListingResult {
   const stockAlertUrl = findStockAlertUrl($, main, url);
   if (stockAlertUrl) fallback.stockAlertUrl = stockAlertUrl;
 
-  return mergeResults(jsonLd, microdata, prestashop, woocommerce, shopify, og, fallback);
+  // Rupture affichée sur la fiche PrestaShop : prioritaire sur le JSON-LD et les microdonnées.
+  const shown: Partial<ListingResult> = visibleOut ? { availability: 'OUT_OF_STOCK' } : {};
+  return mergeResults(shown, jsonLd, microdata, prestashop, woocommerce, shopify, og, fallback);
 }
 
 export const genericAdapter: RetailerAdapter = {
