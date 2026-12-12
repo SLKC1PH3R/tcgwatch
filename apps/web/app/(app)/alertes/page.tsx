@@ -35,6 +35,10 @@ import {
   setProductAlertMuteAction,
 } from './actions';
 import { SettingsStack } from './settings-stack';
+import { getFollowScope } from '@/lib/follows';
+import { getFollowChoices } from '@/lib/data/my-products';
+import { FollowScope } from '@/components/follow-scope';
+import { AddMyProduct } from '../produits/mes-produits/add-product';
 
 export const metadata: Metadata = { title: 'Alertes' };
 
@@ -104,6 +108,7 @@ export default async function AlertsPage({ searchParams }: Props) {
       })
       .then((rows) => rows.map((r) => ({ ...r.product, mutedAlerts: r.mutedAlerts }))),
   ]);
+  const [scope, choices] = await Promise.all([getFollowScope(user), getFollowChoices(user.id)]);
   const typeCount = new Map(byType.map((t) => [t.type, t._count._all]));
   const invite = parseTelegramInvite(
     (await prisma.appSetting.findUnique({ where: { key: TELEGRAM_SETTINGS.inviteUrl } }))?.value,
@@ -133,7 +138,9 @@ export default async function AlertsPage({ searchParams }: Props) {
       <PageHeader
         title="Alertes"
         description="Tout ce que TCGWatch vous a envoyé, avec ce que vous avez déjà vu. Les réglages décident de ce qui part, et quand."
+        actions={<AddMyProduct products={choices} />}
       />
+      <FollowScope followAll={scope.followAll} mine={scope.mine} className="shrink-0" />
 
       {holding && (
         <p className="shrink-0 rounded-xl border border-warning/50 bg-warning/10 px-4 py-2.5 text-sm">

@@ -1,6 +1,6 @@
 'use client';
 
-import { Package, Plus, X } from 'lucide-react';
+import { Bell, Package, Plus, Tag, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   formatPrice,
@@ -14,13 +14,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ProductOption } from '@/lib/data/products';
+import { cn } from '@/lib/utils';
 import { saveMyProductAction } from './actions';
 
 export type MyProductOption = ProductOption & { msrp: number | null; marketQuery: string | null };
 
 /**
  * « Ajouter un produit » : la fenêtre des extensions et de leurs produits, puis, sur le produit
- * choisi, une seconde fenêtre par-dessus avec le bon prix et le nom de recherche.
+ * choisi, une seconde fenêtre par-dessus : simple alerte de retour en stock, ou bon prix.
  */
 export function AddMyProduct({
   products,
@@ -34,6 +35,7 @@ export function AddMyProduct({
     () => products.find((p) => p.id === preselected) ?? null,
   );
   const form = useRef<HTMLDialogElement>(null);
+  const [mode, setMode] = useState<'stock' | 'prix'>('stock');
 
   useEffect(() => {
     if (product && !form.current?.open) form.current?.showModal();
@@ -52,8 +54,11 @@ export function AddMyProduct({
       />
       <dialog
         ref={form}
-        aria-label={product ? `Bon prix pour ${product.name}` : 'Bon prix'}
-        onClose={() => setProduct(null)}
+        aria-label={product ? `Suivre ${product.name}` : 'Suivre un produit'}
+        onClose={() => {
+          setProduct(null);
+          setMode('stock');
+        }}
         onClick={(e) => {
           if (e.target === e.currentTarget) form.current?.close();
         }}
@@ -99,44 +104,109 @@ export function AddMyProduct({
                   <X />
                 </Button>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mp-target">Bon prix (€)</Label>
-                <Input
-                  id="mp-target"
-                  name="targetPrice"
-                  inputMode="decimal"
-                  required
-                  autoFocus
-                  placeholder={product.msrp !== null ? String(Math.round(product.msrp * 2)) : '130'}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Vous êtes alerté dès qu’une boutique, Cardmarket ou une annonce eBay passe
-                  dessous.
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="mp-query">Nom de recherche (facultatif)</Label>
-                <Input
-                  id="mp-query"
-                  name="marketQuery"
-                  defaultValue={marketSearchQuery({
-                    name: product.name,
-                    type: product.type,
-                    marketQuery: product.marketQuery,
-                    extension: product.extension
-                      ? { nameFr: product.extension.name, setCode: product.extension.setCode }
-                      : null,
-                  })}
-                />
-                <p className="text-xs text-muted-foreground">
-                  Mots-clés des recherches d’annonces (eBay, Leboncoin, Vinted).
-                </p>
-              </div>
+              <fieldset className="space-y-2">
+                <legend className="mb-2 text-sm font-semibold">
+                  Comment voulez-vous être alerté ?
+                </legend>
+                <input type="hidden" name="mode" value={mode} />
+                {(
+                  [
+                    {
+                      key: 'stock',
+                      icon: Bell,
+                      title: 'Retour en stock',
+                      text: 'Dès qu’une boutique le remet en vente ou ouvre les précommandes.',
+                    },
+                    {
+                      key: 'prix',
+                      icon: Tag,
+                      title: 'Sous un bon prix',
+                      text: 'Retour en stock aussi, plus une alerte quand une boutique, Cardmarket ou une annonce eBay passe sous votre prix.',
+                    },
+                  ] as const
+                ).map((o) => (
+                  <label
+                    key={o.key}
+                    className={cn(
+                      'flex cursor-pointer gap-3 rounded-xl border p-3 transition-colors hover:bg-accent/50 has-focus-visible:ring-2 has-focus-visible:ring-ring',
+                      mode === o.key && 'border-primary bg-primary/10',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="mode-choice"
+                      value={o.key}
+                      checked={mode === o.key}
+                      onChange={() => setMode(o.key)}
+                      className="sr-only"
+                    />
+                    <o.icon
+                      aria-hidden
+                      className={cn(
+                        'mt-0.5 size-5 shrink-0',
+                        mode === o.key ? 'text-primary' : 'text-muted-foreground',
+                      )}
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold">{o.title}</span>
+                      <span className="block text-xs text-muted-foreground">{o.text}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+              {mode === 'prix' && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="mp-target">Votre bon prix (€)</Label>
+                    <Input
+                      id="mp-target"
+                      name="targetPrice"
+                      inputMode="decimal"
+                      required
+                      autoFocus
+                      placeholder={
+                        product.msrp !== null ? String(Math.round(product.msrp * 2)) : '130'
+                      }
+                    />
+                    {product.msrp !== null && (
+                      <p className="text-xs text-muted-foreground">
+                        Prix public {formatPrice(product.msrp)} : un bon achat se situe souvent
+                        entre {formatPrice(product.msrp * 1.5)} et {formatPrice(product.msrp * 2.4)}{' '}
+                        une fois l’extension épuisée.
+                      </p>
+                    )}
+                  </div>
+                  <details className="text-sm">
+                    <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                      Mots-clés des annonces (facultatif)
+                    </summary>
+                    <div className="mt-2 space-y-1.5">
+                      <Input
+                        aria-label="Mots-clés des annonces"
+                        name="marketQuery"
+                        defaultValue={marketSearchQuery({
+                          name: product.name,
+                          type: product.type,
+                          marketQuery: product.marketQuery,
+                          extension: product.extension
+                            ? { nameFr: product.extension.name, setCode: product.extension.setCode }
+                            : null,
+                        })}
+                      />
+                      <p className="text-xs text-muted-foreground">
+                        Recherches d’annonces eBay, Leboncoin et Vinted.
+                      </p>
+                    </div>
+                  </details>
+                </>
+              )}
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => form.current?.close()}>
                   Annuler
                 </Button>
-                <Button type="submit">Ajouter à mes produits suivis</Button>
+                <Button type="submit">
+                  {mode === 'stock' ? 'M’alerter du retour en stock' : 'Suivre à ce prix'}
+                </Button>
               </div>
             </div>
           </form>

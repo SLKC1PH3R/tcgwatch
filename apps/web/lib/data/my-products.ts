@@ -136,3 +136,102 @@ export async function getMyProducts(
   listings.sort((a, b) => b.firstSeenAt.getTime() - a.firstSeenAt.getTime());
   return { products, listings: listings.slice(0, 60) };
 }
+
+/** Produit suivi sans bon prix : seulement l'alerte de retour en stock et de précommande. */
+export interface RestockFollow {
+  id: string;
+  name: string;
+  image: string | null;
+  extension: string | null;
+  bestOffer: number | null;
+  bestRetailer: string | null;
+  bestUrl: string | null;
+  /** En stock ou en précommande quelque part en ce moment. */
+  available: boolean;
+  msrp: number | null;
+}
+
+export async function getRestockFollows(userId: string): Promise<RestockFollow[]> {
+  const rows = await prisma.productFollow.findMany({
+    where: { userId, restock: true, targetPrice: null },
+    select: { productId: true },
+  });
+  if (rows.length === 0) return [];
+  const prices = await getSealedPrices(rows.map((r) => r.productId));
+  return prices
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      image: p.image,
+      extension: p.extension?.name ?? null,
+      bestOffer: p.bestOffer,
+      bestRetailer: p.bestRetailer,
+      bestUrl: p.bestUrl,
+      available: p.bestOffer !== null,
+      msrp: p.msrp,
+    }))
+    .sort((a, b) => Number(b.available) - Number(a.available) || a.name.localeCompare(b.name));
+}
+
+/**
+ * Produits proposés dans la fenêtre « Ajouter » (tous ceux que l'utilisateur ne suit pas
+ * encore), au format du sélecteur par extension.
+ */
+export async function getFollowChoices(userId: string) {
+  const [options, mine] = await Promise.all([
+    prisma.product.findMany({
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        marketQuery: true,
+        msrp: true,
+        imageUrl: true,
+        extension: {
+          select: {
+            id: true,
+            nameFr: true,
+            setCode: true,
+            imageUrl: true,
+            symbolUrl: true,
+            releaseDate: true,
+          },
+        },
+      },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.productFollow.findMany({
+      where: { userId, OR: [{ restock: true }, { targetPrice: { not: null } }] },
+      select: { productId: true },
+    }),
+  ]);
+  const followed = new Set(mine.map((m) => m.productId));
+  return options
+    .filter((o) => !followed.has(o.id))
+    .map((o) => ({
+      id: o.id,
+      name: o.name,
+      type: o.type,
+      image: o.imageUrl,
+      msrp: toNumber(o.msrp),
+      marketQuery: o.marketQuery,
+      extension: o.extension
+        ? {
+            id: o.extension.id,
+            name: o.extension.nameFr,
+            setCode: o.extension.setCode,
+            logo: o.extension.imageUrl ?? o.extension.symbolUrl,
+            releaseDate: o.extension.releaseDate?.toISOString() ?? null,
+          }
+        : null,
+    }));
+}
+
+/** Produits suivis par l'utilisateur (alerte de stock ou bon prix). */
+export async function getFollowedIds(userId: string): Promise<string[]> {
+  const rows = await prisma.productFollow.findMany({
+    where: { userId, OR: [{ restock: true }, { targetPrice: { not: null } }] },
+    select: { productId: true },
+  });
+  return rows.map((r) => r.productId);
+}

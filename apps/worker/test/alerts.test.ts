@@ -28,6 +28,39 @@ describe('detectAlerts', () => {
     expect(a).toEqual([]);
   });
 
+  it('retour en stock : pas depuis un état inconnu (relevé raté)', () => {
+    const a = detectAlerts(
+      'l1',
+      { availability: 'UNKNOWN', price: 10 },
+      { availability: 'IN_STOCK', price: 10 },
+      null,
+      false,
+    );
+    expect(types(a)).toEqual([]);
+  });
+
+  it('retour en stock : pas si la fiche était en stock il y a moins de 24 h', () => {
+    const now = new Date('2026-12-12T12:00:00Z');
+    const flicker = detectAlerts(
+      'l1',
+      { availability: 'OUT_OF_STOCK', price: 10 },
+      { availability: 'IN_STOCK', price: 10 },
+      null,
+      false,
+      { lastInStockAt: new Date('2026-12-12T08:00:00Z'), now },
+    );
+    expect(types(flicker)).toEqual([]);
+    const real = detectAlerts(
+      'l1',
+      { availability: 'OUT_OF_STOCK', price: 10 },
+      { availability: 'IN_STOCK', price: 10 },
+      null,
+      false,
+      { lastInStockAt: new Date('2026-12-10T08:00:00Z'), now },
+    );
+    expect(types(real)).toEqual(['BACK_IN_STOCK']);
+  });
+
   it('pas d’alerte si déjà en stock', () => {
     const a = detectAlerts(
       'l1',

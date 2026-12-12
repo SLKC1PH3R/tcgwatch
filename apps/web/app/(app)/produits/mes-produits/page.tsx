@@ -1,8 +1,7 @@
 import { ExternalLink, MapPin, Trash2 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { prisma } from '@tcgwatch/db';
-import { formatPercent, formatPrice, toNumber } from '@tcgwatch/shared';
+import { formatPercent, formatPrice } from '@tcgwatch/shared';
 import { FitPage } from '@/components/fit-page';
 import { FormError } from '@/components/form-message';
 import { PageHeader } from '@/components/page-header';
@@ -13,8 +12,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  getFollowChoices,
   getMyProducts,
+  getRestockFollows,
   type MyListing,
+  type RestockFollow,
   type MyProduct,
   type Verdict,
 } from '@/lib/data/my-products';
@@ -22,8 +24,10 @@ import { fitCard, fitColumn, fitGrid, fitScroll } from '@/lib/fit';
 import { ago } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import { removeMyProductAction, saveMyProductAction } from './actions';
-import { AddMyProduct, type MyProductOption } from './add-product';
+import { AddMyProduct } from './add-product';
 import { requireUser } from '@/lib/auth';
+import { getFollowScope } from '@/lib/follows';
+import { FollowScope } from '@/components/follow-scope';
 
 export const metadata: Metadata = { title: 'Mes produits suivis' };
 
@@ -48,55 +52,15 @@ type Props = { searchParams: Promise<{ erreur?: string; ajouter?: string; ebay?:
 export default async function MyProductsPage({ searchParams }: Props) {
   const { erreur, ajouter, ebay: ebayFilter } = await searchParams;
   const user = await requireUser();
-  const [{ products, listings }, options] = await Promise.all([
+  const [{ products, listings }, restocks, scope, choices] = await Promise.all([
     getMyProducts(user.id),
-    prisma.product.findMany({
-      where: { targetPrice: null },
-      select: {
-        id: true,
-        name: true,
-        type: true,
-        marketQuery: true,
-        msrp: true,
-        imageUrl: true,
-        extension: {
-          select: {
-            id: true,
-            nameFr: true,
-            setCode: true,
-            imageUrl: true,
-            symbolUrl: true,
-            releaseDate: true,
-          },
-        },
-      },
-      orderBy: { name: 'asc' },
-    }),
+    getRestockFollows(user.id),
+    getFollowScope(user),
+    getFollowChoices(user.id),
   ]);
-  // Produits proposés à l'ajout (pas encore dans la liste), au format du sélecteur en image.
-  const followed = new Set(products.map((p) => p.id));
-  const choices: MyProductOption[] = options
-    .filter((o) => !followed.has(o.id))
-    .map((o) => ({
-      id: o.id,
-      name: o.name,
-      type: o.type,
-      image: o.imageUrl,
-      msrp: toNumber(o.msrp),
-      marketQuery: o.marketQuery,
-      extension: o.extension
-        ? {
-            id: o.extension.id,
-            name: o.extension.nameFr,
-            setCode: o.extension.setCode,
-            logo: o.extension.imageUrl ?? o.extension.symbolUrl,
-            releaseDate: o.extension.releaseDate?.toISOString() ?? null,
-          }
-        : null,
-    }));
   // Venu du bouton « Ajouter aux suivis » d'une fiche : produit présélectionné, nom de
   // recherche prérempli (modifiable), curseur sur le bon prix.
-  const preselected = ajouter && options.some((o) => o.id === ajouter) ? ajouter : undefined;
+  const preselected = ajouter && choices.some((o) => o.id === ajouter) ? ajouter : undefined;
   const ebay = Boolean(process.env.EBAY_CLIENT_ID && process.env.EBAY_CLIENT_SECRET);
   const good = products.filter((p) => p.verdict === 'shop' || p.verdict === 'cardmarket');
   const fresh = listings.filter((l) => !l.auction && l.total <= l.target);
@@ -108,12 +72,18 @@ export default async function MyProductsPage({ searchParams }: Props) {
     <FitPage>
       <PageHeader
         title="Mes produits suivis"
-        description="Les produits que vous voulez acheter, avec votre « bon prix » : TCGWatch compare les boutiques, la cote Cardmarket et les annonces eBay, et vous alerte dès que l’un d’eux passe dessous."
+        description="Les produits que vous voulez acheter : une alerte dès leur retour en stock, ou dès qu’une boutique, Cardmarket ou une annonce eBay passe sous votre « bon prix »."
+        actions={<AddMyProduct products={choices} preselected={preselected} />}
       />
       <FormError message={erreur} />
+      <FollowScope followAll={scope.followAll} mine={scope.mine} className="shrink-0" />
 
       <div className="grid shrink-0 gap-3 sm:grid-cols-3">
-        <Tile label="Produits suivis" value={String(products.length)} />
+        <Tile
+          label="Produits suivis"
+          value={String(products.length + restocks.length)}
+          hint={`${products.length} à un bon prix · ${restocks.length} en retour en stock`}
+        />
         <Tile
           label="Sous votre bon prix maintenant"
           value={String(good.length)}
@@ -140,27 +110,51 @@ export default async function MyProductsPage({ searchParams }: Props) {
           <CardHeader>
             <CardTitle>
               Ma liste{' '}
-              <span className="font-sans text-sm text-muted-foreground">· {products.length}</span>
+              <span className="font-sans text-sm text-muted-foreground">
+                · {products.length + restocks.length}
+              </span>
             </CardTitle>
             <CardDescription className="w-full">
-              Exemple : un ETB à 55 € de prix public est un bon achat sous 130 €. Les mots-clés
-              servent aux recherches d’annonces (sinon « ETB Nuit Noire », d’après le produit).
+              Exemple : un ETB à 55 € de prix public est un bon achat sous 130 €. Sans bon prix,
+              vous êtes simplement alerté de son retour en stock.
             </CardDescription>
           </CardHeader>
-          <CardContent>
-            <AddMyProduct products={choices} preselected={preselected} />
-          </CardContent>
-          <CardContent className={fitScroll}>
-            {products.length === 0 ? (
-              <p className="py-10 text-center text-sm text-muted-foreground">
-                Aucun produit pour l’instant : choisissez-en un ci-dessus avec votre bon prix.
-              </p>
+          <CardContent className={cn('space-y-6', fitScroll)}>
+            {products.length === 0 && restocks.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 py-10 text-center">
+                <p className="text-sm text-muted-foreground">
+                  Aucun produit pour l’instant : choisissez une extension, puis un produit, et dites
+                  si vous voulez son retour en stock ou un bon prix.
+                </p>
+                <AddMyProduct products={choices} />
+              </div>
             ) : (
-              <ul className="space-y-3">
-                {products.map((p) => (
-                  <ProductRow key={p.id} p={p} />
-                ))}
-              </ul>
+              <>
+                {products.length > 0 && (
+                  <section aria-label="À un bon prix" className="space-y-3">
+                    <h3 className="text-sm font-semibold text-muted-foreground">
+                      À un bon prix · {products.length}
+                    </h3>
+                    <ul className="space-y-3">
+                      {products.map((p) => (
+                        <ProductRow key={p.id} p={p} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+                {restocks.length > 0 && (
+                  <section aria-label="Retour en stock" className="space-y-3">
+                    <h3 className="text-sm font-semibold text-muted-foreground">
+                      Alerte de retour en stock · {restocks.length}
+                    </h3>
+                    <ul className="space-y-2">
+                      {restocks.map((r) => (
+                        <RestockRow key={r.id} r={r} />
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -327,6 +321,7 @@ function ProductRow({ p }: { p: MyProduct }) {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <form action={saveMyProductAction} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="productId" value={p.id} />
+            <input type="hidden" name="mode" value="prix" />
             <div className="space-y-1.5">
               <Label htmlFor={`t-${p.id}`}>Bon prix (€)</Label>
               <Input
@@ -358,6 +353,85 @@ function ProductRow({ p }: { p: MyProduct }) {
             </Button>
           </form>
         </div>
+      </details>
+    </li>
+  );
+}
+
+function RestockRow({ r }: { r: RestockFollow }) {
+  return (
+    <li id={`p-${r.id}`} className="scroll-mt-24 rounded-xl border bg-popover/40 p-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Thumb src={r.image} className="size-12 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <Link href={`/produits/${r.id}`} className="block truncate font-semibold hover:underline">
+            {r.name}
+          </Link>
+          <p className="text-xs text-muted-foreground">
+            {r.available && r.bestRetailer ? (
+              <>
+                <Badge variant="success" className="mr-1.5">
+                  En vente
+                </Badge>
+                {r.bestUrl ? (
+                  <a
+                    href={r.bestUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="hover:underline"
+                  >
+                    {r.bestRetailer}
+                  </a>
+                ) : (
+                  r.bestRetailer
+                )}{' '}
+                à {formatPrice(r.bestOffer)}
+              </>
+            ) : (
+              <>
+                <Badge variant="secondary" className="mr-1.5">
+                  En rupture
+                </Badge>
+                alerte dès son retour en stock
+              </>
+            )}
+          </p>
+        </div>
+        <form action={removeMyProductAction.bind(null, r.id)}>
+          <Button
+            type="submit"
+            size="icon"
+            variant="ghost"
+            aria-label={`Ne plus suivre ${r.name}`}
+            title="Ne plus suivre"
+            className="text-muted-foreground hover:text-destructive"
+          >
+            <Trash2 />
+          </Button>
+        </form>
+      </div>
+      <details className="mt-2 text-sm">
+        <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+          Définir un bon prix
+        </summary>
+        <form action={saveMyProductAction} className="mt-2 flex flex-wrap items-end gap-3">
+          <input type="hidden" name="productId" value={r.id} />
+          <input type="hidden" name="mode" value="prix" />
+          <div className="space-y-1.5">
+            <Label htmlFor={`rt-${r.id}`}>Bon prix (€)</Label>
+            <Input
+              id={`rt-${r.id}`}
+              name="targetPrice"
+              inputMode="decimal"
+              required
+              placeholder={r.msrp !== null ? String(Math.round(r.msrp * 2)) : '130'}
+              className="w-28"
+            />
+          </div>
+          <Button type="submit" size="sm">
+            Enregistrer
+          </Button>
+        </form>
       </details>
     </li>
   );

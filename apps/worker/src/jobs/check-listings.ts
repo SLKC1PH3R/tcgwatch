@@ -110,7 +110,10 @@ async function recordSuccess(
     toNumber(listing.product.targetPrice),
   );
   const isFirstCheck = listing.lastCheckedAt === null;
-  const alerts = detectAlerts(listing.id, prev, next, target, isFirstCheck);
+  const alerts = detectAlerts(listing.id, prev, next, target, isFirstCheck, {
+    lastInStockAt: listing.lastInStockAt,
+    now,
+  });
 
   // Historique : relevé détaillé seulement si le prix ou le stock change (et une fois par
   // jour pour confirmer), résumé du jour mis à jour à chaque passage. Un prix aberrant

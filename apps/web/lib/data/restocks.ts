@@ -17,6 +17,8 @@ export interface RestockFilters {
   kind: RestockKind;
   /** Seulement les fiches encore achetables aujourd'hui. */
   available: boolean;
+  /** Seulement ces produits (« Mes produits »). */
+  productIds?: string[];
 }
 
 export interface RestockOther {
@@ -58,7 +60,7 @@ export async function getRestocks(filters: RestockFilters, limit = 300) {
         : ['BACK_IN_STOCK', 'PREORDER_OPEN'];
   const where: Prisma.AlertEventWhereInput = {
     type: { in: types },
-    productId: { not: null },
+    productId: filters.productIds ? { in: filters.productIds } : { not: null },
     createdAt: { gte: since },
   };
   const events = await prisma.alertEvent.findMany({

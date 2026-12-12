@@ -22,17 +22,32 @@ export interface DetectedAlert {
  *
  * Le premier relevé d'un listing (état précédent UNKNOWN et jamais relevé) n'émet pas
  * de retour en stock, pour éviter une rafale d'alertes à l'ajout d'URL.
+ *
+ * Anti-répétition du retour en stock : seulement après une vraie rupture (pas depuis un état
+ * inconnu, souvent un relevé raté), et pas si la fiche était déjà en stock dans les
+ * RESTOCK_QUIET_MS précédentes (page qui clignote entre rupture et stock).
  */
+export const RESTOCK_QUIET_MS = 24 * 3600_000;
+
 export function detectAlerts(
   listingId: string,
   prev: ListingState,
   next: ListingState,
   targetPrice: number | null,
   isFirstCheck: boolean,
+  opts: { lastInStockAt?: Date | null; now?: Date } = {},
 ): DetectedAlert[] {
   const alerts: DetectedAlert[] = [];
+  const now = opts.now ?? new Date();
+  const recentlyInStock =
+    opts.lastInStockAt != null && now.getTime() - opts.lastInStockAt.getTime() < RESTOCK_QUIET_MS;
 
-  if (!isFirstCheck && next.availability === 'IN_STOCK' && prev.availability !== 'IN_STOCK') {
+  if (
+    !isFirstCheck &&
+    next.availability === 'IN_STOCK' &&
+    (prev.availability === 'OUT_OF_STOCK' || prev.availability === 'PREORDER') &&
+    !recentlyInStock
+  ) {
     alerts.push({ type: 'BACK_IN_STOCK', dedupeKey: `BACK_IN_STOCK:${listingId}` });
   }
 

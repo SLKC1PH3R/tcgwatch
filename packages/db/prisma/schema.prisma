@@ -226,6 +226,8 @@ model ProductFollow {
   productId   String
   product     Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
   targetPrice Decimal?    @db.Decimal(10, 2)
+  /// Alerte de retour en stock et d'ouverture de précommande demandée pour ce produit.
+  restock     Boolean     @default(false)
   mutedAlerts AlertType[] @default([])
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
@@ -468,6 +470,9 @@ model AlertSettings {
   digestSentAt    DateTime?
   /// Hausse des cartes possédées : alerte au-delà de ce pourcentage sur 30 jours (null : non).
   cardRisePercent Int?
+  /// Alertes de stock de TOUS les produits du site (true) ou des seuls produits suivis (false).
+  /// null : réglage par défaut (tous pour un administrateur, les siens pour les autres).
+  followAll       Boolean?
   updatedAt       DateTime    @updatedAt
 }
 

@@ -25,6 +25,11 @@ import {
 } from '@/lib/data/restocks';
 import { fitCard, fitColumn, fitGrid, fitScroll } from '@/lib/fit';
 import { cn } from '@/lib/utils';
+import { requireUser } from '@/lib/auth';
+import { getFollowScope } from '@/lib/follows';
+import { getFollowChoices, getFollowedIds } from '@/lib/data/my-products';
+import { FollowScope } from '@/components/follow-scope';
+import { AddMyProduct } from '../produits/mes-produits/add-product';
 
 export const metadata: Metadata = { title: 'Retours en stock' };
 
@@ -62,7 +67,7 @@ const time = new Intl.DateTimeFormat('fr-FR', {
 });
 
 type Props = {
-  searchParams: Promise<{ periode?: string; type?: string; dispo?: string }>;
+  searchParams: Promise<{ periode?: string; type?: string; dispo?: string; mes?: string }>;
 };
 
 export default async function RestocksPage({ searchParams }: Props) {
@@ -70,8 +75,20 @@ export default async function RestocksPage({ searchParams }: Props) {
   const period = PERIODS.find((p) => p.key === q.periode) ?? PERIODS[1];
   const kind = KINDS.find((k) => k.key === q.type)?.key ?? 'stock';
   const available = q.dispo === '1';
+  const mineOnly = q.mes === '1';
+  const user = await requireUser();
+  const [followedIds, scope, choices] = await Promise.all([
+    getFollowedIds(user.id),
+    getFollowScope(user),
+    getFollowChoices(user.id),
+  ]);
   const [rows, patterns] = await Promise.all([
-    getRestocks({ days: period.days, kind, available }),
+    getRestocks({
+      days: period.days,
+      kind,
+      available,
+      productIds: mineOnly ? followedIds : undefined,
+    }),
     getRestockPatterns(),
   ]);
 
@@ -81,6 +98,7 @@ export default async function RestocksPage({ searchParams }: Props) {
       periode: period.key === '7' ? undefined : period.key,
       type: kind === 'stock' ? undefined : kind,
       dispo: available ? '1' : undefined,
+      mes: mineOnly ? '1' : undefined,
       ...params,
     };
     for (const [k, v] of Object.entries(all)) if (v) s.set(k, v);
@@ -125,6 +143,12 @@ export default async function RestocksPage({ searchParams }: Props) {
         description={`${rows.length} ${
           kind === 'precommandes' ? 'ouverture(s) de précommande' : 'retour(s) en stock'
         } relevé(s) sur ${period.label}, avec la disponibilité actuelle sur les autres sites suivis.`}
+        actions={
+          <>
+            <FollowScope compact followAll={scope.followAll} mine={scope.mine} />
+            <AddMyProduct products={choices} />
+          </>
+        }
       />
 
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
@@ -134,6 +158,11 @@ export default async function RestocksPage({ searchParams }: Props) {
         <nav aria-label="Événements" className="flex flex-wrap gap-1.5">
           {KINDS.map((k) => chip(k.label, href({ type: k.key }), k.key === kind))}
         </nav>
+        {chip(
+          `Mes produits seulement${followedIds.length ? ` (${followedIds.length})` : ''}`,
+          href({ mes: mineOnly ? undefined : '1' }),
+          mineOnly,
+        )}
         {chip(
           'Encore disponibles seulement',
           href({ dispo: available ? undefined : '1' }),

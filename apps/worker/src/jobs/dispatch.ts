@@ -34,7 +34,7 @@ interface Recipient {
  * Destinataires d'une alerte :
  * - alerte de carte suivie : les administrateurs ;
  * - alerte de prix (prix cible, bonne affaire) : les suiveurs dont le bon prix est atteint ;
- * - autre alerte produit : les administrateurs (toutes les fiches suivies) et les suiveurs ;
+ * - autre alerte produit : ceux qui suivent tous les produits et ceux qui suivent celui-ci ;
  * - `recipients` explicite (rappels de sortie, préparés par utilisateur).
  */
 export async function alertRecipients(alert: AlertToDispatch): Promise<Recipient[]> {
@@ -43,7 +43,7 @@ export async function alertRecipients(alert: AlertToDispatch): Promise<Recipient
   const follows = alert.productId
     ? await prisma.productFollow.findMany({
         where: { productId: alert.productId },
-        select: { userId: true, targetPrice: true, mutedAlerts: true },
+        select: { userId: true, targetPrice: true, restock: true, mutedAlerts: true },
       })
     : [];
   const byUser = new Map(follows.map((f) => [f.userId, f]));
@@ -64,7 +64,24 @@ export async function alertRecipients(alert: AlertToDispatch): Promise<Recipient
       })
       .map((f) => make(f.userId));
   }
-  return [...new Set([...adminIds, ...follows.map((f) => f.userId)])].map(make);
+  // Stock, précommande, plus bas, marché : ceux qui suivent tous les produits, et ceux qui
+  // suivent celui-ci (alerte de stock demandée ou bon prix). Une ligne qui ne sert qu'à couper
+  // une alerte ne vaut pas suivi.
+  const everything = await followAllUsers();
+  const followers = follows.filter((f) => f.restock || f.targetPrice !== null).map((f) => f.userId);
+  return [...new Set([...everything, ...followers])].map(make);
+}
+
+/**
+ * Utilisateurs qui suivent tous les produits : réglage « Suivre tout » ; sans réglage, les
+ * administrateurs (comportement historique) et personne d'autre.
+ */
+export async function followAllUsers(): Promise<string[]> {
+  const users = await prisma.user.findMany({
+    where: { OR: [{ role: 'ADMIN' }, { alertSettings: { followAll: true } }] },
+    select: { id: true, role: true, alertSettings: { select: { followAll: true } } },
+  });
+  return users.filter((u) => u.alertSettings?.followAll ?? u.role === 'ADMIN').map((u) => u.id);
 }
 
 /**
