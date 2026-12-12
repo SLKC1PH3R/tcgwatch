@@ -12,6 +12,12 @@ export const TELEGRAM_SETTINGS = {
   types: 'telegram.types',
   /** Heures silencieuses du groupe (« début-fin » en minutes, heure de Paris) : sans son. */
   quiet: 'telegram.quiet',
+  /** Nettoyage demandé depuis la page Bot Telegram (ISO) : le worker le fait dans la minute. */
+  purgeRequestedAt: 'telegram.purgeRequestedAt',
+  /** Résultat du dernier nettoyage : { at, deleted } en JSON. */
+  purgeResult: 'telegram.purgeResult',
+  /** Prochain update_id à lire (getUpdates) : commandes du bot déjà traitées. */
+  updateOffset: 'telegram.updateOffset',
 } as const;
 
 /** Types d'alertes envoyés au groupe ; null = tous (réglage absent ou illisible). */

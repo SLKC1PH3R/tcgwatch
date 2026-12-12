@@ -1,3 +1,4 @@
+import { prisma } from '@tcgwatch/db';
 import { PoliteFetcher, type BrowserRenderer } from '@tcgwatch/adapters';
 import { PlaywrightRenderer } from '@tcgwatch/adapters/browser';
 import { getEnv, type Env } from '@tcgwatch/shared/env';
@@ -44,6 +45,13 @@ export function createContext(): WorkerContext {
       ntfyToken: env.NTFY_TOKEN,
       telegramBotToken: env.TELEGRAM_BOT_TOKEN,
       telegramChatId: env.TELEGRAM_CHAT_ID,
+      onTelegramSent: async (chatId, messageId) => {
+        await prisma.telegramMessage.upsert({
+          where: { chatId_messageId: { chatId, messageId } },
+          create: { chatId, messageId },
+          update: {},
+        });
+      },
     },
     logger,
   );

@@ -104,3 +104,10 @@ export async function setTelegramQuietAction(formData: FormData) {
   await saveSetting(TELEGRAM_SETTINGS.quiet, off ? null : `${start}-${end}`);
   revalidatePath(PAGE);
 }
+
+/** Supprime les messages du bot des dernières 48 h : fait par le worker dans la minute. */
+export async function requestTelegramPurgeAction() {
+  await requireAdmin();
+  await saveSetting(TELEGRAM_SETTINGS.purgeRequestedAt, new Date().toISOString());
+  revalidatePath(PAGE);
+}

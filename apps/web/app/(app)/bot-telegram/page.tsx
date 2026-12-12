@@ -10,7 +10,7 @@ import {
   parseTelegramTypes,
   TELEGRAM_SETTINGS,
 } from '@tcgwatch/shared';
-import { BellOff, ExternalLink, Pause, Play, Send } from 'lucide-react';
+import { BellOff, Eraser, ExternalLink, Pause, Play, Send } from 'lucide-react';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { FormError } from '@/components/form-message';
 import { PageHeader } from '@/components/page-header';
@@ -25,6 +25,7 @@ import { followsAll } from '@/lib/follows';
 import { cn } from '@/lib/utils';
 import {
   requestNotifyTestAction,
+  requestTelegramPurgeAction,
   setGlobalTelegramPauseAction,
   setTelegramInviteAction,
   setTelegramQuietAction,
@@ -45,6 +46,25 @@ const PAUSES = [
 ];
 
 const DAY_MS = 86_400_000;
+
+/** Résultat du dernier nettoyage (JSON { at, deleted }). */
+function parsePurgeResult(value: string | null): { at: Date; deleted: number } | null {
+  if (!value) return null;
+  try {
+    const r = JSON.parse(value) as { at?: string; deleted?: number };
+    return r.at ? { at: new Date(r.at), deleted: r.deleted ?? 0 } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Commandes du bot, tapées dans le groupe par un administrateur du groupe. */
+const COMMANDS = [
+  { cmd: '/purge', text: 'supprime les messages du bot des dernières 48 h' },
+  { cmd: '/purge 50', text: 'supprime les 50 derniers messages du groupe, de tout le monde' },
+  { cmd: '/purge tout', text: 'supprime tout ce qui peut l’être' },
+  { cmd: '/aide', text: 'rappelle ces commandes' },
+];
 
 /** Minutes depuis minuit → « 22:30 ». */
 const hhmm = (m: number) =>
@@ -75,6 +95,8 @@ export default async function TelegramBotPage({ searchParams }: Props) {
             TELEGRAM_SETTINGS.testResult,
             TELEGRAM_SETTINGS.types,
             TELEGRAM_SETTINGS.quiet,
+            TELEGRAM_SETTINGS.purgeRequestedAt,
+            TELEGRAM_SETTINGS.purgeResult,
           ],
         },
       },
@@ -105,6 +127,8 @@ export default async function TelegramBotPage({ searchParams }: Props) {
   const lastTest = parseNotifyTestResult(setting(TELEGRAM_SETTINGS.testResult));
   const types = parseTelegramTypes(setting(TELEGRAM_SETTINGS.types));
   const quiet = parseTelegramQuiet(setting(TELEGRAM_SETTINGS.quiet));
+  const purgePending = setting(TELEGRAM_SETTINGS.purgeRequestedAt) !== null;
+  const lastPurge = parsePurgeResult(setting(TELEGRAM_SETTINGS.purgeResult));
   const sent = new Map(perType.map((t) => [t.type, t._count._all]));
   const sentTotal = [...sent.values()].reduce((a, b) => a + b, 0);
   const enabled = (t: AlertType) => types === null || types.includes(t);
@@ -320,6 +344,61 @@ export default async function TelegramBotPage({ searchParams }: Props) {
                 </form>
               </CardContent>
             )}
+          </Card>
+
+          {/* Nettoyage */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Eraser aria-hidden className="size-5 text-muted-foreground" /> Nettoyer le groupe
+              </CardTitle>
+              <CardDescription>
+                Telegram ne permet de supprimer que les messages de moins de 48 h. Pour supprimer
+                les messages des membres, le bot doit être administrateur du groupe avec le droit «
+                Supprimer des messages ».
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              {admin && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <form action={requestTelegramPurgeAction}>
+                    <Button type="submit" size="sm" variant="outline" disabled={purgePending}>
+                      <Eraser />{' '}
+                      {purgePending ? 'Nettoyage en cours…' : 'Supprimer les messages du bot'}
+                    </Button>
+                  </form>
+                  <p className="text-xs text-muted-foreground" aria-live="polite">
+                    {purgePending ? (
+                      <>
+                        Le worker s’en charge dans la minute.
+                        <AutoRefresh seconds={8} />
+                      </>
+                    ) : lastPurge ? (
+                      `Dernier nettoyage ${ago(lastPurge.at)} : ${lastPurge.deleted} message${lastPurge.deleted > 1 ? 's' : ''} visé${lastPurge.deleted > 1 ? 's' : ''}.`
+                    ) : (
+                      'Messages du bot des dernières 48 h.'
+                    )}
+                  </p>
+                </div>
+              )}
+              <div>
+                <p className="mb-2 text-sm font-medium">Commandes dans le groupe</p>
+                <ul className="space-y-1.5 text-sm">
+                  {COMMANDS.map((c) => (
+                    <li key={c.cmd} className="flex flex-wrap gap-x-2">
+                      <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                        {c.cmd}
+                      </code>
+                      <span className="text-muted-foreground">{c.text}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Réservées aux administrateurs du groupe Telegram ; le bot répond dans les 20
+                  secondes.
+                </p>
+              </div>
+            </CardContent>
           </Card>
 
           {/* Lien d'invitation */}

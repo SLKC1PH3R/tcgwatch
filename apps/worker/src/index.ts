@@ -20,6 +20,7 @@ import { runCardFrPrices } from './jobs/card-fr-prices';
 import { runCardWatch } from './jobs/card-watch';
 import { runNotificationQueue } from './jobs/notification-queue';
 import { runRequestedNotifyTest } from './jobs/notify-test';
+import { runTelegramBot } from './jobs/telegram-bot';
 import { syncRetailers } from './jobs/sync-retailers';
 import { recordApiCalls, startJobRun } from './usage';
 
@@ -52,6 +53,8 @@ function exclusive(ctx: WorkerContext, name: string, fn: () => Promise<unknown>)
 
 async function main() {
   const ctx = createContext();
+  // Menu « / » du bot dans Telegram (/purge, /aide).
+  void ctx.notifier.setTelegramCommands();
   const { env, logger } = ctx;
   logger.info(
     {
@@ -135,6 +138,15 @@ async function main() {
         );
       },
       { timezone, name: 'notify-test' },
+    ),
+    // Bot Telegram : commandes du groupe (/purge, /aide) et nettoyage demandé depuis le site.
+    cron.schedule(
+      '*/20 * * * * *',
+      () =>
+        runTelegramBot(ctx).catch((err) =>
+          ctx.logger.warn({ err }, 'Commandes du bot Telegram impossibles'),
+        ),
+      { timezone, name: 'telegram-bot', noOverlap: true },
     ),
     cron.schedule(env.RELEASE_REMINDER_CRON, releaseReminderJob, {
       timezone,

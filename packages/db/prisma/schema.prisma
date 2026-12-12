@@ -991,3 +991,15 @@ model AppSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+/// Message envoyé par le bot dans le groupe Telegram : son identifiant permet de le supprimer
+/// (commande /purge, bouton de la page Bot Telegram ; Telegram limite à 48 h).
+model TelegramMessage {
+  id        String   @id @default(cuid())
+  chatId    String
+  messageId Int
+  sentAt    DateTime @default(now())
+
+  @@unique([chatId, messageId])
+  @@index([sentAt])
+}
