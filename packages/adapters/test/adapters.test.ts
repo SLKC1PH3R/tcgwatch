@@ -380,8 +380,16 @@ describe('Fantasy Sphere', () => {
   const url =
     'https://www.fantasysphere.net/product/tri-pack-3-boosters-opermine-mega-evolution-nuit-noire-me05-pbl-pokemon-fr-10045234';
 
+  // Fiche enregistrée pendant la suspension des ventes en ligne de la boutique : on retire
+  // l'avis « Vente temporairement suspendue » pour lire une fiche commandable.
+  const orderable = () =>
+    fixture('fantasysphere-in-stock').replace(
+      /<p class="h6 my-0 lh-base">Vente temporairement suspendue[^<]*<\/p>/,
+      '',
+    );
+
   it('lit prix et stock affiché (l’état masqué par d-none est ignoré)', () => {
-    const r = parseFantasySphere(fixture('fantasysphere-in-stock'), url);
+    const r = parseFantasySphere(orderable(), url);
     expect(r.price).toBe(19.9);
     expect(r.availability).toBe('IN_STOCK');
     expect(r.title).toBe(
@@ -391,10 +399,22 @@ describe('Fantasy Sphere', () => {
   });
 
   it('rupture : « Indisponible » affiché, « En stock » masqué', () => {
-    const html = fixture('fantasysphere-in-stock')
+    const html = orderable()
       .replaceAll('in-stock "', 'in-stock d-none"')
       .replaceAll('out-stock d-none', 'out-stock');
     expect(parseFantasySphere(html, url).availability).toBe('OUT_OF_STOCK');
+  });
+
+  it('« Vente temporairement suspendue » : rupture malgré le badge « En stock »', () => {
+    const r = parseFantasySphere(fixture('fantasysphere-in-stock'), url);
+    expect(r.availability).toBe('OUT_OF_STOCK');
+    expect(r.price).toBe(19.9);
+  });
+
+  it('le bandeau de site « ventes suspendues, sauf précommandes » ne suffit pas', () => {
+    const html = orderable();
+    expect(html).toContain('Nos ventes en ligne sont temporairement suspendues');
+    expect(parseFantasySphere(html, url).availability).toBe('IN_STOCK');
   });
 });
 

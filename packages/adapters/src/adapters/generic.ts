@@ -4,6 +4,7 @@ import { parsePrestaShop } from '../prestashop';
 import { parseShopify } from '../shopify';
 import { parseWooCommerce } from '../woocommerce';
 import {
+  NOT_ORDERABLE_RE,
   availabilityFromText,
   findReleaseDate,
   findStockAlertUrl,
@@ -42,7 +43,8 @@ export function parseGeneric(html: string, url: string): ListingResult {
   if (stockAlertUrl) fallback.stockAlertUrl = stockAlertUrl;
 
   // Rupture affichée sur la fiche PrestaShop : prioritaire sur le JSON-LD et les microdonnées.
-  const shown: Partial<ListingResult> = visibleOut ? { availability: 'OUT_OF_STOCK' } : {};
+  const shown: Partial<ListingResult> =
+    visibleOut || NOT_ORDERABLE_RE.test(text) ? { availability: 'OUT_OF_STOCK' } : {};
   return mergeResults(shown, jsonLd, microdata, prestashop, woocommerce, shopify, og, fallback);
 }
 

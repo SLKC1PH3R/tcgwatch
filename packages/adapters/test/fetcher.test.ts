@@ -51,6 +51,27 @@ describe('PoliteFetcher', () => {
     expect(maxInFlight).toBe(1);
   });
 
+  it('fiche retirée : 404 ou renvoi vers l’accueil → GONE', async () => {
+    const gone = fakeFetch((url) =>
+      url.endsWith('/robots.txt') ? new Response('', { status: 404 }) : html('Introuvable', 404),
+    );
+    const err = await new PoliteFetcher({ ...baseOpts, fetchImpl: gone })
+      .fetchHtml('https://shop.example/produit-1.html')
+      .catch((e: unknown) => e);
+    expect((err as AdapterError).code).toBe('GONE');
+
+    const home = html('Accueil');
+    Object.defineProperty(home, 'redirected', { value: true });
+    Object.defineProperty(home, 'url', { value: 'https://shop.example/fr/' });
+    const redirect = fakeFetch((url) =>
+      url.endsWith('/robots.txt') ? new Response('', { status: 404 }) : home,
+    );
+    const err2 = await new PoliteFetcher({ ...baseOpts, fetchImpl: redirect })
+      .fetchHtml('https://shop.example/produit-1.html')
+      .catch((e: unknown) => e);
+    expect((err2 as AdapterError).code).toBe('GONE');
+  });
+
   it('signale un blocage anti-bot (403)', async () => {
     const fetchImpl = fakeFetch((url) =>
       url.endsWith('/robots.txt') ? new Response('', { status: 404 }) : html('Forbidden', 403),

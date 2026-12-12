@@ -34,6 +34,14 @@ export function availabilityFromText(text: string): Availability {
   return 'UNKNOWN';
 }
 
+/**
+ * Fiche consultable mais pas commandable (« Vente temporairement suspendue », « Ce produit
+ * n'est pas commandable ») : rupture, même si un badge « En stock » reste affiché. La forme au
+ * singulier évite le bandeau de site « Nos ventes en ligne sont suspendues, sauf précommandes ».
+ */
+export const NOT_ORDERABLE_RE =
+  /n['’]est (?:pas|plus) commandable|vente temporairement suspendue|non commandable/i;
+
 const STOCK_ALERT_RE =
   /m['’]alerter|me pr[ée]venir|pr[ée]venez-moi|[êe]tre (?:alert[ée]|pr[ée]venu|averti)|alerte (?:de )?(?:stock|disponibilit[ée])|m['’]avertir/i;
 

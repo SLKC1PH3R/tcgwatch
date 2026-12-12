@@ -445,7 +445,18 @@ export default async function ProductPage({ params, searchParams }: Props) {
                                   <AvailabilityBadge availability={l.availability} />
                                 </td>
                                 <td className="hidden py-3 pr-2 text-muted-foreground sm:table-cell">
-                                  {l.lastCheckedAt ? ago(l.lastCheckedAt) : 'jamais'}
+                                  {l.lastSuccessAt ? ago(l.lastSuccessAt) : 'jamais'}
+                                  {l.consecutiveErrors > 0 && l.lastCheckedAt && (
+                                    <span
+                                      className="block text-xs text-warning"
+                                      title={l.lastError ?? undefined}
+                                    >
+                                      {l.lastError?.startsWith('Fiche retirée')
+                                        ? 'Fiche retirée'
+                                        : 'Échec'}{' '}
+                                      {ago(l.lastCheckedAt)}
+                                    </span>
+                                  )}
                                 </td>
                                 <td
                                   className={cn(

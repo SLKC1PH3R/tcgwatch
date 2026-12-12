@@ -63,7 +63,8 @@ export interface RetailerAdapter {
 export class AdapterError extends Error {
   constructor(
     message: string,
-    readonly code: 'BLOCKED' | 'ROBOTS' | 'HTTP' | 'PARSE' | 'UNSUPPORTED' | 'TIMEOUT',
+    /** GONE : fiche retirée par la boutique (404, 410, ou renvoi vers l'accueil). */
+    readonly code: 'BLOCKED' | 'ROBOTS' | 'HTTP' | 'PARSE' | 'UNSUPPORTED' | 'TIMEOUT' | 'GONE',
     readonly status?: number,
   ) {
     super(message);

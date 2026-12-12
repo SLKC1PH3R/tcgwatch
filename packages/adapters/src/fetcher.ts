@@ -161,9 +161,29 @@ export class PoliteFetcher implements FetchContext {
         res.status,
       );
     }
+    if (res.status === 404 || res.status === 410) {
+      throw new AdapterError(
+        `Fiche retirée par ${domain} (HTTP ${res.status})`,
+        'GONE',
+        res.status,
+      );
+    }
     if (!res.ok) {
       throw new AdapterError(`HTTP ${res.status} sur ${url}`, 'HTTP', res.status);
     }
+    // Fiche supprimée renvoyée vers l'accueil de la boutique.
+    if (res.redirected && isHome(res.url) && !isHome(url)) {
+      throw new AdapterError(`Fiche retirée par ${domain} (renvoi vers l'accueil)`, 'GONE', 301);
+    }
     return html;
+  }
+}
+
+/** Adresse de l'accueil d'un site (chemin vide ou « / », éventuellement une langue : /fr/). */
+function isHome(url: string): boolean {
+  try {
+    return /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/?)?$/i.test(new URL(url).pathname);
+  } catch {
+    return false;
   }
 }

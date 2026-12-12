@@ -3,7 +3,12 @@ import type { AnyNode } from 'domhandler';
 import { parsePrice } from '@tcgwatch/shared';
 import { parseGeneric } from './generic';
 import { mergeResults } from '../jsonld';
-import { availabilityFromText, findReleaseDate, visibleText } from '../heuristics';
+import {
+  NOT_ORDERABLE_RE,
+  availabilityFromText,
+  findReleaseDate,
+  visibleText,
+} from '../heuristics';
 import type { Availability, ListingResult, RetailerAdapter } from '../types';
 
 /** Bloc affiché (Bootstrap : `d-none` masque l'élément). */
@@ -29,6 +34,10 @@ export function parseFantasySphere(html: string, url: string): ListingResult {
   if (availability !== 'OUT_OF_STOCK' && availabilityFromText(text) === 'PREORDER') {
     availability = 'PREORDER';
   }
+  // « Vente temporairement suspendue » : le badge « En stock » reste, mais rien n'est commandable.
+  const page = $('body').first().clone();
+  page.find('.d-none, script, style').remove();
+  if (NOT_ORDERABLE_RE.test(visibleText($, page))) availability = 'OUT_OF_STOCK';
 
   const extra: Partial<ListingResult> = {};
   if (availability !== 'UNKNOWN') extra.availability = availability;

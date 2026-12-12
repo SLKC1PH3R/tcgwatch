@@ -275,6 +275,25 @@ async function recordFailure(ctx: WorkerContext, listing: ListingWithRelations, 
   }
 
   const errors = listing.consecutiveErrors + 1;
+  // Fiche retirée (404, 410, renvoi vers l'accueil) : plus proposée, donc plus « en stock ».
+  // Revue une fois par jour, au cas où la boutique la remettrait en ligne.
+  if (err instanceof AdapterError && err.code === 'GONE') {
+    log.info(
+      { retailer: listing.retailer.name, url: listing.url },
+      'Fiche retirée par la boutique',
+    );
+    await prisma.listing.update({
+      where: { id: listing.id },
+      data: {
+        consecutiveErrors: errors,
+        lastError: message.slice(0, 500),
+        lastCheckedAt: now,
+        lastAvailability: 'OUT_OF_STOCK',
+        nextCheckAt: new Date(now.getTime() + 24 * 3600_000),
+      },
+    });
+    return;
+  }
   log.warn(
     {
       err: message,
@@ -291,6 +310,9 @@ async function recordFailure(ctx: WorkerContext, listing: ListingWithRelations, 
       lastError: message.slice(0, 500),
       lastCheckedAt: now,
       state: errors >= ERROR_STATE_THRESHOLD ? 'ERROR' : listing.state,
+      // Plusieurs relevés ratés d'affilée : le dernier état connu n'est plus fiable, la fiche
+      // n'est plus affichée « en stock » ni retenue comme meilleur prix.
+      ...(errors >= ERROR_STATE_THRESHOLD ? { lastAvailability: 'UNKNOWN' as const } : {}),
       nextCheckAt: nextCheckAfterError(now, listing.checkIntervalMin, errors),
     },
   });

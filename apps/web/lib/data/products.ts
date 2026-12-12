@@ -52,6 +52,8 @@ export interface ListingDTO {
   checkIntervalMin: number;
   state: string;
   lastCheckedAt: Date | null;
+  /** Dernier relevé réussi (lastCheckedAt compte aussi les échecs). */
+  lastSuccessAt: Date | null;
   lastInStockAt: Date | null;
   lastError: string | null;
   consecutiveErrors: number;
@@ -117,6 +119,7 @@ function toListingDTO(l: ProductRow['listings'][number]): ListingDTO {
     checkIntervalMin: l.checkIntervalMin,
     state: l.state,
     lastCheckedAt: l.lastCheckedAt,
+    lastSuccessAt: l.lastSuccessAt,
     lastInStockAt: l.lastInStockAt,
     lastError: l.lastError,
     consecutiveErrors: l.consecutiveErrors,
