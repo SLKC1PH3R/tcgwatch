@@ -19,6 +19,8 @@ export function SpaceTabs() {
   if (!entry) return null;
   const tabs = entry.groups.filter((g) => !g.action);
   const actions = entry.groups.filter((g) => g.action);
+  // Un seul onglet et aucune action (Bot Telegram) : pas de barre d'onglets.
+  if (actions.length === 0 && tabs.flatMap((g) => g.items).length < 2) return null;
   const Icon = entry.icon;
   return (
     <div

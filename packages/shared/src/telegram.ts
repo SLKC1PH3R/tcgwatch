@@ -8,7 +8,33 @@ export const TELEGRAM_SETTINGS = {
   testRequestedAt: 'notify.testRequestedAt',
   /** Résultat du dernier test : { at, ntfy, telegram } en JSON. */
   testResult: 'notify.testResult',
+  /** Types d'alertes envoyés au groupe (JSON, liste) ; absent : tous. */
+  types: 'telegram.types',
+  /** Heures silencieuses du groupe (« début-fin » en minutes, heure de Paris) : sans son. */
+  quiet: 'telegram.quiet',
 } as const;
+
+/** Types d'alertes envoyés au groupe ; null = tous (réglage absent ou illisible). */
+export function parseTelegramTypes(value: string | null | undefined): string[] | null {
+  if (!value) return null;
+  try {
+    const v = JSON.parse(value) as unknown;
+    return Array.isArray(v) && v.every((t) => typeof t === 'string') ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Heures silencieuses du groupe : minutes de début et de fin, ou null. */
+export function parseTelegramQuiet(
+  value: string | null | undefined,
+): { start: number; end: number } | null {
+  const m = value?.match(/^(\d{1,4})-(\d{1,4})$/);
+  if (!m) return null;
+  const start = Number(m[1]);
+  const end = Number(m[2]);
+  return start < 1440 && end < 1440 && start !== end ? { start, end } : null;
+}
 
 export interface NotifyTestResult {
   at: string;

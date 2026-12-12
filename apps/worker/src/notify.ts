@@ -67,12 +67,18 @@ export class Notifier {
   }
 
   /** Envoi sur les canaux du serveur (ntfy, groupe Telegram) ; `telegram: false` = bot en pause. */
-  async send(n: Notification, opts: { telegram?: boolean } = {}): Promise<DeliveryResult> {
+  async send(
+    n: Notification,
+    opts: { telegram?: boolean; telegramSilent?: boolean } = {},
+  ): Promise<DeliveryResult> {
     const [ntfy, telegram] = await Promise.all([
       this.sendNtfy(n),
       opts.telegram === false || !this.telegramEnabled
         ? false
-        : this.sendTelegram(n, this.config.telegramChatId!),
+        : this.sendTelegram(
+            opts.telegramSilent === undefined ? n : { ...n, silent: opts.telegramSilent },
+            this.config.telegramChatId!,
+          ),
     ]);
     return { ntfy, telegram };
   }

@@ -23,6 +23,7 @@ import {
   Receipt,
   Repeat,
   Scale,
+  Send,
   Settings,
   ScanLine,
   Sparkles,
@@ -39,6 +40,7 @@ import type { ComponentType } from 'react';
 import {
   BinderGlyph,
   BookGlyph,
+  BotGlyph,
   HomeGlyph,
   MarketGlyph,
   ShopGlyph,
@@ -436,6 +438,27 @@ export const NAV: NavEntry[] = [
             icon: Scale,
             hint: 'Display, ETB, tripack… : le format le moins cher d’une extension',
             active: (p) => p.startsWith('/calculateurs/prix-par-booster'),
+          },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Bot Telegram',
+    section: 'Stocks',
+    icon: BotGlyph,
+    tone: '[--space:#0e7490] dark:[--space:#67e8f9]',
+    href: '/bot-telegram',
+    match: (p) => p.startsWith('/bot-telegram'),
+    groups: [
+      {
+        items: [
+          {
+            href: '/bot-telegram',
+            label: 'Réglages du bot',
+            icon: Send,
+            hint: 'Ce qui part dans le groupe, heures silencieuses, pause et test',
+            active: (p) => p.startsWith('/bot-telegram'),
           },
         ],
       },

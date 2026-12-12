@@ -136,7 +136,7 @@ export async function dispatchAlert(ctx: WorkerContext, alert: AlertToDispatch):
 
     details ??= alert.productId ? await priceDetails(alert.productId) : [];
     const notification = { ...alert, details, silent };
-    const delivery = await deliverToUser(ctx, r.userId, r.admin, notification);
+    const delivery = await deliverToUser(ctx, r.userId, r.admin, notification, alert.type);
     await prisma.alertEvent.update({
       where: { id: event.id },
       data: {

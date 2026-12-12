@@ -89,3 +89,12 @@ export function MarketGlyph(props: IconProps) {
     </Glyph>
   );
 }
+
+/** Avion en papier : le bot qui envoie les alertes. */
+export function BotGlyph(props: IconProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M21 4 3 11l6.5 2.5L18 7l-6.5 8v5l3.5-4 3.5 2z" />
+    </Glyph>
+  );
+}
