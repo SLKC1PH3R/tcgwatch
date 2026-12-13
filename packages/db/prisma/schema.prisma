@@ -24,6 +24,8 @@ enum ProductType {
   MINI_TIN
   POKEBOX
   DECK
+  /// Carton scellé de plusieurs produits (Case ETB : 10 ETB ; Case Displays : 6 displays).
+  CASE
   AUTRE
 }
 
@@ -111,6 +113,10 @@ model User {
   googleId            String?            @unique
   /// Page publique de collectionneur (/collectionneur/{profileSlug}), désactivée par défaut.
   profilePublic       Boolean            @default(false)
+  /// Premiers pas terminés (profil, ce qu'on collectionne, première carte, premier scellé).
+  onboardedAt         DateTime?
+  /// Ce que l'utilisateur collectionne : cartes, scelles, les-deux.
+  collects            String?
   profileSlug         String?            @unique
   /// Pseudo affiché sur la page publique (jamais l'e-mail).
   profileName         String?

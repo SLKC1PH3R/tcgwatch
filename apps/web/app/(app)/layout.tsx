@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { cookies } from 'next/headers';
 import { prisma } from '@tcgwatch/db';
 import { Button } from '@/components/ui/button';
+import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { AppBadge } from '@/components/app-badge';
 import { BrandLogo } from '@/components/brand-logo';
@@ -18,6 +19,7 @@ import { parseTheme } from '@/lib/theme';
 import { PageFlip } from '@/components/page-flip';
 import { SpaceTabs } from '@/components/space-tabs';
 import { AccountMenu } from '@/components/account-menu';
+import { PaletteToggle } from '@/components/palette-toggle';
 import { ACCOUNT_LINKS } from '@/lib/navigation';
 import { SearchBox } from '@/components/search-box';
 import { SideNav } from '@/components/side-nav';
@@ -30,6 +32,8 @@ const lastDay = () => new Date(Date.now() - 86_400_000);
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
+  // Nouveau compte : premiers pas (profil, ce qu'on collectionne, première carte et scellé).
+  if (!user.onboarded) redirect('/premiers-pas');
   const admin = user.role === 'ADMIN';
   const [unread, reports, workerErrors] = await Promise.all([
     prisma.alertEvent.count({ where: { userId: user.id, acknowledged: false } }),
@@ -159,6 +163,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                           </Link>
                         ))}
                       </nav>
+                      <PaletteToggle className="border-t border-border/60 px-4" />
                       <div className="border-t border-border/60 px-4 pt-3 empty:hidden">
                         <InstallAppButton variant="secondary" className="w-full" />
                       </div>

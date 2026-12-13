@@ -9,13 +9,14 @@ import { ITEM_ID, OTHER_SESSION_TOKEN, PRODUCT_ID, SESSION_TOKEN } from './fixtu
 export default async function globalSetup() {
   const user = await prisma.user.upsert({
     where: { email: 'e2e@tcgwatch.test' },
-    update: { role: 'ADMIN', emailVerifiedAt: new Date() },
+    update: { role: 'ADMIN', emailVerifiedAt: new Date(), onboardedAt: new Date() },
     create: {
       email: 'e2e@tcgwatch.test',
       name: 'E2E',
       passwordHash: 'x',
       role: 'ADMIN',
       emailVerifiedAt: new Date(),
+      onboardedAt: new Date(),
     },
   });
   const id = createHash('sha256').update(SESSION_TOKEN).digest('hex');
@@ -26,8 +27,13 @@ export default async function globalSetup() {
   });
   const other = await prisma.user.upsert({
     where: { email: 'e2e-other@tcgwatch.test' },
-    update: { role: 'USER', emailVerifiedAt: new Date() },
-    create: { email: 'e2e-other@tcgwatch.test', passwordHash: 'x', emailVerifiedAt: new Date() },
+    update: { role: 'USER', emailVerifiedAt: new Date(), onboardedAt: new Date() },
+    create: {
+      email: 'e2e-other@tcgwatch.test',
+      passwordHash: 'x',
+      emailVerifiedAt: new Date(),
+      onboardedAt: new Date(),
+    },
   });
   const otherId = createHash('sha256').update(OTHER_SESSION_TOKEN).digest('hex');
   await prisma.session.upsert({

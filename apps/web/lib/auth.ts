@@ -16,6 +16,8 @@ export interface SessionUser {
   name: string | null;
   role: 'USER' | 'ADMIN';
   emailVerified: boolean;
+  /** Premiers pas faits (sinon : /premiers-pas). */
+  onboarded: boolean;
 }
 
 /** Crée une session en base et pose le cookie httpOnly (à appeler dans une Server Action). */
@@ -48,7 +50,16 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
   const session = await prisma.session.findUnique({
     where: { id: hashToken(token) },
     include: {
-      user: { select: { id: true, email: true, name: true, role: true, emailVerifiedAt: true } },
+      user: {
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          emailVerifiedAt: true,
+          onboardedAt: true,
+        },
+      },
     },
   });
   if (!session) return null;
@@ -56,8 +67,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     await prisma.session.delete({ where: { id: session.id } }).catch(() => undefined);
     return null;
   }
-  const { emailVerifiedAt, ...user } = session.user;
-  return { ...user, emailVerified: emailVerifiedAt !== null };
+  const { emailVerifiedAt, onboardedAt, ...user } = session.user;
+  return { ...user, emailVerified: emailVerifiedAt !== null, onboarded: onboardedAt !== null };
 });
 
 /** Protège une page ou une action : redirige vers /connexion si non connecté. */
