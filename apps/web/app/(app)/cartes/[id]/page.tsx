@@ -16,6 +16,7 @@ import {
 import { CardChart } from '@/components/card-chart';
 import { HeroStage } from '@/components/hero-stage';
 import { SaleListingDialog } from '@/components/sale-listing-dialog';
+import { ShareVisual } from '@/components/share-visual';
 import { FitPage } from '@/components/fit-page';
 import { FormError } from '@/components/form-message';
 import { PageHeader } from '@/components/page-header';
@@ -211,19 +212,25 @@ export default async function CardPage({ params, searchParams }: Props) {
           </span>
         }
         actions={
-          user.role !== 'ADMIN' ? undefined : card.tracked ? (
-            <form action={unfollowCardAction.bind(null, card.tcgdexId)}>
-              <Button type="submit" variant="outline">
-                <Trash2 /> Ne plus suivre
-              </Button>
-            </form>
-          ) : (
-            <form action={followCardAction.bind(null, card.tcgdexId)}>
-              <Button type="submit">
-                <Plus /> Suivre cette carte
-              </Button>
-            </form>
-          )
+          <>
+            <ShareVisual
+              src={`/partage/carte/${encodeURIComponent(card.tcgdexId)}`}
+              filename={`tcgwatch-${card.tcgdexId}`}
+            />
+            {user.role !== 'ADMIN' ? null : card.tracked ? (
+              <form action={unfollowCardAction.bind(null, card.tcgdexId)}>
+                <Button type="submit" variant="outline">
+                  <Trash2 /> Ne plus suivre
+                </Button>
+              </form>
+            ) : (
+              <form action={followCardAction.bind(null, card.tcgdexId)}>
+                <Button type="submit">
+                  <Plus /> Suivre cette carte
+                </Button>
+              </form>
+            )}
+          </>
         }
       />
       <FormError message={erreur} />

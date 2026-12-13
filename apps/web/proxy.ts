@@ -28,6 +28,8 @@ const PUBLIC_PATHS = [
   '/apple-icon.png',
   // Image d'aperçu des liens partagés (logo TCGWatch).
   '/opengraph-image',
+  // Visuels à partager (cote d'une carte, Top 10 d'une extension, prix d'un scellé).
+  '/partage',
   '/hors-ligne',
   // Pages publiques : accueil des visiteurs, légal, méthode, guides.
   '/bienvenue',
