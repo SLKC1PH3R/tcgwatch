@@ -11,7 +11,7 @@ import { getCurrentUser, isRegistrationOpen } from '@/lib/auth';
 import { ago } from '@/lib/time';
 import { cn } from '@/lib/utils';
 import s from './landing.module.css';
-import { AlertSwitches, ScannerBand, type ScanCard } from './scanner-band';
+import { ScannerBand, type ScanCard } from './scanner-band';
 import { SectionPager } from './section-pager';
 import { TelegramDemo, type DemoAlert } from './telegram-demo';
 
@@ -104,7 +104,18 @@ const Arrow = () => (
  */
 const getLandingData = unstable_cache(
   async () => {
-    const [retailers, products, cardCount, releases, lastCheck, top, restocks] = await Promise.all([
+    const [
+      retailers,
+      products,
+      cardCount,
+      releases,
+      lastCheck,
+      top,
+      restocks,
+      sealedCount,
+      latestSerie,
+      showcase,
+    ] = await Promise.all([
       prisma.retailer.count({ where: { enabled: true, listings: { some: {} } } }),
       prisma.product.count({ where: { listings: { some: {} } } }),
       prisma.card.count(),
@@ -121,6 +132,7 @@ const getLandingData = unstable_cache(
           imageUrl: true,
           rarity: true,
           priceTrend: true,
+          priceAvg30: true,
           release: { select: { nameFr: true, cardCountOfficial: true } },
         },
       }),
@@ -136,12 +148,45 @@ const getLandingData = unstable_cache(
           listing: { select: { retailer: { select: { name: true } } } },
         },
       }),
+      prisma.product.count(),
+      prisma.serie.findFirst({ orderBy: { order: 'desc' }, select: { name: true } }),
+      // Produits du catalogue qui défilent : les plus récents, avec photo et dernière cote.
+      prisma.product.findMany({
+        where: { imageUrl: { not: null } },
+        orderBy: [{ releaseDate: { sort: 'desc', nulls: 'last' } }, { name: 'asc' }],
+        take: 28,
+        select: {
+          id: true,
+          name: true,
+          imageUrl: true,
+          extension: { select: { nameFr: true } },
+          marketPrices: { orderBy: { date: 'desc' }, take: 1, select: { price: true } },
+        },
+      }),
     ]);
+    const chart = top[0]
+      ? await prisma.cardPriceDaily.findMany({
+          where: { cardId: top[0].id, trend: { not: null } },
+          orderBy: { date: 'desc' },
+          take: 30,
+          select: { trend: true },
+        })
+      : [];
     return {
       retailers,
       products,
       cardCount,
       releases,
+      sealedCount,
+      latestSerie: latestSerie?.name ?? null,
+      showcase: showcase.map((p) => ({
+        id: p.id,
+        name: p.name,
+        image: p.imageUrl!,
+        extension: p.extension?.nameFr ?? null,
+        price: toNumber(p.marketPrices[0]?.price),
+      })),
+      chart: chart.map((c) => toNumber(c.trend)!).reverse(),
       lastCheck: lastCheck._max.lastCheckedAt?.toISOString() ?? null,
       top: top.map((c) => ({
         id: c.id,
@@ -150,6 +195,7 @@ const getLandingData = unstable_cache(
         imageUrl: c.imageUrl,
         rarity: c.rarity,
         price: toNumber(c.priceTrend)!,
+        avg30: toNumber(c.priceAvg30),
         releaseName: c.release.nameFr,
         total: c.release.cardCountOfficial,
       })),
@@ -168,18 +214,55 @@ const getLandingData = unstable_cache(
 /** Page d'accueil publique : identité « scanner », avec les vraies cartes et boutiques du site. */
 export default async function LandingPage() {
   if (await getCurrentUser()) redirect('/');
-  const [{ retailers, products, cardCount, releases, lastCheck, top, restocks }, open, qr] =
-    await Promise.all([
-      getLandingData(),
-      isRegistrationOpen(),
-      QRCode.toString(`${getEnv().APP_URL.replace(/\/$/, '')}/installer`, {
-        type: 'svg',
-        margin: 1,
-        errorCorrectionLevel: 'M',
-      }),
-    ]);
+  const [
+    {
+      retailers,
+      products,
+      cardCount,
+      releases,
+      lastCheck,
+      top,
+      restocks,
+      sealedCount,
+      latestSerie,
+      showcase,
+      chart,
+    },
+    open,
+    qr,
+  ] = await Promise.all([
+    getLandingData(),
+    isRegistrationOpen(),
+    QRCode.toString(`${getEnv().APP_URL.replace(/\/$/, '')}/installer`, {
+      type: 'svg',
+      margin: 1,
+      errorCorrectionLevel: 'M',
+    }),
+  ]);
 
   const fr = new Intl.NumberFormat('fr-FR');
+  /** « +18 000 » : arrondi vers le bas, pour annoncer un ordre de grandeur juste. */
+  const atLeast = (n: number) => {
+    const step = n >= 10_000 ? 1000 : n >= 1000 ? 100 : n >= 100 ? 10 : 1;
+    const v = Math.floor(n / step) * step;
+    return v < n ? `+${fr.format(v)}` : fr.format(v);
+  };
+  // Courbe « Prix & tendances » : l'historique de la carte la plus cotée, sinon une forme type.
+  const series = chart.length >= 5 ? chart : [100, 104, 101, 108, 112, 109, 118, 116, 124, 131];
+  const lo = Math.min(...series);
+  const hi = Math.max(...series);
+  const path = series
+    .map((v, i) => {
+      const x = (i / (series.length - 1)) * 300;
+      const y = 84 - ((v - lo) / (hi - lo || 1)) * 72;
+      return `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(' ');
+  const star = top[0];
+  const starChange =
+    star?.avg30 && star.avg30 > 0 ? ((star.price - star.avg30) / star.avg30) * 100 : null;
+  const half = Math.ceil(showcase.length / 2);
+  const rows = [showcase.slice(0, half), showcase.slice(half)].filter((r) => r.length > 0);
   const signUp = open ? '/inscription' : '/connexion';
   const checkedAt = lastCheck ? new Date(lastCheck) : null;
 
@@ -252,7 +335,9 @@ export default async function LandingPage() {
           </Link>
           <div className={s.navLinks}>
             <a href="#scanner">Scanner</a>
+            <a href="#catalogue">Catalogue</a>
             <a href="#outils">Outils</a>
+            <a href="#partage">Partage</a>
             <a href="#faq">FAQ</a>
             <Link href="/installer">Appli</Link>
           </div>
@@ -281,7 +366,7 @@ export default async function LandingPage() {
               style={{ '--d': '.2s' } as React.CSSProperties}
             >
               <span>Le tout-en-un</span> <span>de l’univers</span>{' '}
-              <span className={cn(s.grad, s.ember)}>Pokémon</span>
+              <span className={cn(s.grad, s.ember, s.accent)}>Pokémon</span>
             </h1>
             <p
               className={cn(s.lede, s.rise)}
@@ -299,9 +384,11 @@ export default async function LandingPage() {
               <Link href={signUp} className={cn(s.btn, s.btnPrimary)}>
                 {open ? 'Créer un compte' : 'Se connecter'} <Arrow />
               </Link>
-              <a href="#scanner" className={cn(s.btn, s.btnGhost)}>
-                Découvrir le scanner
-              </a>
+              {open && (
+                <Link href="/connexion" className={cn(s.btn, s.btnGhost)}>
+                  Se connecter
+                </Link>
+              )}
             </div>
           </div>
 
@@ -310,10 +397,10 @@ export default async function LandingPage() {
               <svg className={s.ring} viewBox="0 0 880 640" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="tw-ring" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" stopColor="#5b6cff" stopOpacity="0.95" />
-                    <stop offset="0.45" stopColor="#c4b5fd" stopOpacity="0.9" />
-                    <stop offset="0.7" stopColor="#ffd43b" stopOpacity="0.5" />
-                    <stop offset="1" stopColor="#a78bfa" stopOpacity="0.95" />
+                    <stop offset="0" stopColor="#7c5406" stopOpacity="0.95" />
+                    <stop offset="0.45" stopColor="#f7cf4f" stopOpacity="0.9" />
+                    <stop offset="0.7" stopColor="#fff3c4" stopOpacity="0.5" />
+                    <stop offset="1" stopColor="#e0a514" stopOpacity="0.95" />
                   </linearGradient>
                   <filter id="tw-glow" x="-20%" y="-60%" width="140%" height="220%">
                     <feGaussianBlur stdDeviation="6" />
@@ -346,7 +433,7 @@ export default async function LandingPage() {
                     rx="372"
                     ry="102"
                     fill="none"
-                    stroke="rgba(196,181,253,0.2)"
+                    stroke="rgba(232,196,96,0.2)"
                     strokeDasharray="2 7"
                   />
                   <ellipse
@@ -485,6 +572,50 @@ export default async function LandingPage() {
         </ol>
       </section>
 
+      {/* ---------- Catalogue ---------- */}
+      <section
+        className={cn(s.catalog, s.snap, s.snapCenter)}
+        data-snap
+        id="catalogue"
+        aria-labelledby="catalogue-titre"
+      >
+        <div className={s.catalogHead}>
+          <h2 id="catalogue-titre" className={cn(s.headline, s.grad, s.indigo)}>
+            <em>{atLeast(cardCount)}</em> cartes, <em>{atLeast(sealedCount)}</em> scellés et{' '}
+            <em>{atLeast(releases)}</em> extensions déjà référencés.
+          </h2>
+          <p className={s.lede}>
+            Du Set de Base aux dernières extensions {latestSerie ?? 'Méga-Évolution'}.
+          </p>
+        </div>
+        {rows.map((row, r) => (
+          <div
+            key={r}
+            className={cn(s.marquee, r === 1 && s.reverse)}
+            style={{ '--speed': `${Math.max(30, row.length * 5)}s` } as React.CSSProperties}
+          >
+            {/* Deux fois la même rangée : la boucle ne s'interrompt pas. */}
+            {[0, 1].map((copy) => (
+              <div key={copy} className={s.marqueeTrack} aria-hidden={copy === 1}>
+                {row.map((p) => (
+                  <div key={p.id} className={s.product}>
+                    <figure>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={p.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    </figure>
+                    <div>
+                      <b>{p.name}</b>
+                      {p.extension && <span>{p.extension}</span>}
+                      {p.price !== null && <strong>{formatPrice(p.price)}</strong>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        ))}
+      </section>
+
       {/* ---------- Outils ---------- */}
       <section
         className={cn(s.sec, s.snap, s.snapCenter)}
@@ -509,142 +640,301 @@ export default async function LandingPage() {
           </p>
         </div>
 
-        <div className={s.bento}>
-          <article className={cn(s.tile, s.span4)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Retours en stock</span>
-                <span className={s.live}>
-                  <i />
-                  En direct
-                </span>
+        <div className={s.features}>
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Pokédex</span>
+              <span>Exemple</span>
+            </div>
+            <h3>Complétez vos sets</h3>
+            <p>Chaque extension en classeur, Full Set ou Master Set, avec ce qu’il vous manque.</p>
+            <div className={s.mock}>
+              <div className={s.mockRow}>
+                <div>
+                  <b>{top[0]?.releaseName ?? 'Extension'}</b>
+                  <small>Full Set</small>
+                </div>
+                <em>
+                  {Math.round((top[0]?.total ?? 151) * 0.57)} / {top[0]?.total ?? 151}
+                </em>
               </div>
-              <h3>Derniers retours en stock</h3>
-              <p>Boutiques relevées toutes les heures, prix livré indiqué.</p>
-              <div className={s.viz}>
-                <div className={s.ledger}>
-                  <div className={s.ledgerRow}>
-                    <span>Heure</span>
-                    <span>Produit</span>
-                    <span>Boutique</span>
-                    <span className={s.ok}>Prix</span>
+              <div className={s.progress} style={{ '--p': '57%' } as React.CSSProperties}>
+                <i />
+              </div>
+              {top.slice(0, 3).map((c) => (
+                <div key={c.id} className={s.mockRow}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={tcgdexAsset(c.imageUrl ?? undefined, '/low.webp') ?? LOCAL_CARDS[0]}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                  />
+                  <div>
+                    <b>{c.name}</b>
+                    <small>#{c.localId}</small>
                   </div>
-                  {(ledger.length
-                    ? ledger
-                    : [
-                        {
-                          time: '—',
-                          name: 'Les prochains restocks s’afficheront ici',
-                          shop: '',
-                          price: null,
-                        },
-                      ]
-                  ).map((r, i) => (
-                    <div key={i} className={s.ledgerRow}>
-                      <span className={s.dim}>{r.time}</span>
-                      <span>{r.name}</span>
-                      <span className={s.dim}>{r.shop}</span>
-                      <span className={s.ok}>{r.price !== null ? formatPrice(r.price) : ''}</span>
-                    </div>
-                  ))}
+                  <span className={cn(s.pill, s.pillOk)}>Obtenue</span>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Prix & tendances</span>
+              <span>Cardmarket · eBay FR</span>
+            </div>
+            <h3>Prix & tendances</h3>
+            <p>L’historique de prix de chaque carte et de chaque scellé.</p>
+            <div className={s.mock}>
+              <div className={s.mockRow}>
+                <div>
+                  <b>{star?.name ?? 'Carte'}</b>
+                  <small>
+                    {star
+                      ? `${star.releaseName} · ${star.localId}${star.total ? `/${star.total}` : ''}`
+                      : ''}
+                  </small>
+                </div>
+                <div style={{ textAlign: 'right' }}>
+                  <em>{star ? formatPrice(star.price) : '—'}</em>
+                  {starChange !== null && (
+                    <small className={starChange >= 0 ? s.up : s.down}>
+                      {starChange >= 0 ? '+' : ''}
+                      {starChange.toFixed(1).replace('.', ',')} %
+                    </small>
+                  )}
                 </div>
               </div>
-            </div>
-          </article>
-
-          <article className={cn(s.tile, s.span2)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Telegram</span>
-                <span>{fr.format(retailers)} boutiques</span>
-              </div>
-              <h3>Alertes instantanées</h3>
-              <div className={s.viz}>
-                <TelegramDemo alerts={demoAlerts} />
-              </div>
-            </div>
-          </article>
-
-          <article className={cn(s.tile, s.span2)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Alertes</span>
-                <span>Démonstration</span>
-              </div>
-              <h3>Alertes paramétrables</h3>
-              <div className={s.viz}>
-                <AlertSwitches
-                  items={[
-                    { title: 'Retour en stock', hint: 'produits suivis', on: true },
-                    { title: 'Précommande ouverte', hint: 'dès l’ouverture', on: true },
-                    { title: 'Prix sous le seuil', hint: 'port compris', on: true },
-                    { title: 'Nouvelle sortie', hint: 'au calendrier', on: false },
-                  ]}
-                />
+              <svg className={s.chart} viewBox="0 0 300 92" preserveAspectRatio="none" aria-hidden>
+                <defs>
+                  <linearGradient id="tw-area" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#e8b923" stopOpacity="0.35" />
+                    <stop offset="1" stopColor="#e8b923" stopOpacity="0" />
+                  </linearGradient>
+                </defs>
+                <path d={`${path} L300,92 L0,92 Z`} fill="url(#tw-area)" />
+                <path d={path} fill="none" stroke="#e8b923" strokeWidth="2" />
+              </svg>
+              <div className={s.periods} aria-hidden>
+                {['7J', '30J', '90J', '1A'].map((p) => (
+                  <span key={p} className={p === '30J' ? s.on : undefined}>
+                    {p}
+                  </span>
+                ))}
               </div>
             </div>
           </article>
 
-          <article className={cn(s.tile, s.span2)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Habitudes de réassort</span>
-                <span>6 mois</span>
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Alertes & wishlist</span>
+              <span>Démonstration</span>
+            </div>
+            <h3>Achetez au bon moment</h3>
+            <p>Un bon prix par produit ou par carte, une liste de recherche triée par prix.</p>
+            <div className={s.mock}>
+              <div className={s.mockRow}>
+                <div>
+                  <b>Coffret Dresseur d’Élite</b>
+                  <small>Bon prix : 90,00 €</small>
+                </div>
+                <span className={cn(s.pill, s.pillOk)}>Atteint</span>
               </div>
-              <h3>Fréquence de réassort</h3>
-              <p>Jour, horaire et rythme habituels des retours en stock, boutique par boutique.</p>
-              <div className={cn(s.viz, s.days)} aria-hidden>
-                {['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map((d, i) => (
-                  <div key={d} className={i === 1 ? s.top : undefined}>
-                    <i style={{ height: `${[30, 100, 45, 22, 38, 12, 8][i]}%` }} />
-                    {d}
+              <div className={s.mockRow}>
+                <div>
+                  <b>{star?.name ?? 'Carte recherchée'}</b>
+                  <small>
+                    Prix visé : {star ? formatPrice(Math.round(star.price * 0.8)) : '120,00 €'}
+                  </small>
+                </div>
+                <span className={cn(s.pill, s.pillWait)}>En cours</span>
+              </div>
+              <div className={s.gauge} style={{ '--p': '62%' } as React.CSSProperties}>
+                <i />
+              </div>
+              <div className={s.gaugeLegend}>
+                <span>{star ? formatPrice(Math.round(star.price * 0.8)) : 'Prix visé'}</span>
+                <span>Cote : {star ? formatPrice(star.price) : '—'}</span>
+              </div>
+            </div>
+          </article>
+
+          <article className={cn(s.feature, s.wide)}>
+            <div className={s.tileHead}>
+              <span>Retours en stock</span>
+              <span className={s.live}>
+                <i />
+                En direct
+              </span>
+            </div>
+            <h3>Derniers retours en stock</h3>
+            <p>
+              {fr.format(retailers)} boutiques françaises relevées toutes les heures, prix livré
+              indiqué.
+            </p>
+            <div className={s.viz}>
+              <div className={s.ledger}>
+                <div className={s.ledgerRow}>
+                  <span>Heure</span>
+                  <span>Produit</span>
+                  <span>Boutique</span>
+                  <span className={s.ok}>Prix</span>
+                </div>
+                {(ledger.length
+                  ? ledger
+                  : [
+                      {
+                        time: '—',
+                        name: 'Les prochains restocks s’afficheront ici',
+                        shop: '',
+                        price: null,
+                      },
+                    ]
+                ).map((r, i) => (
+                  <div key={i} className={s.ledgerRow}>
+                    <span className={s.dim}>{r.time}</span>
+                    <span>{r.name}</span>
+                    <span className={s.dim}>{r.shop}</span>
+                    <span className={s.ok}>{r.price !== null ? formatPrice(r.price) : ''}</span>
                   </div>
                 ))}
               </div>
             </div>
           </article>
 
-          <article className={cn(s.tile, s.span2)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Suivi financier</span>
-                <span>Scellé et cartes</span>
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Bot Telegram</span>
+              <span>Groupe</span>
+            </div>
+            <h3>Alertes instantanées</h3>
+            <div className={s.viz}>
+              <TelegramDemo alerts={demoAlerts} />
+            </div>
+          </article>
+
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Habitudes de réassort</span>
+              <span>6 mois</span>
+            </div>
+            <h3>Fréquence de réassort</h3>
+            <p>Jour, horaire et rythme habituels des retours en stock, boutique par boutique.</p>
+            <div className={cn(s.viz, s.days)} aria-hidden>
+              {['lu', 'ma', 'me', 'je', 've', 'sa', 'di'].map((d, i) => (
+                <div key={d} className={i === 1 ? s.top : undefined}>
+                  <i style={{ height: `${[30, 100, 45, 22, 38, 12, 8][i]}%` }} />
+                  {d}
+                </div>
+              ))}
+            </div>
+          </article>
+
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Suivi financier</span>
+              <span>Scellé et cartes</span>
+            </div>
+            <h3>Plus-value</h3>
+            <p>Prix d’achat, valeur actuelle et plus-values réalisées sur les reventes.</p>
+            <div className={cn(s.viz, s.bars)} aria-hidden>
+              <div className={s.bar} style={{ '--w': '58%' } as React.CSSProperties}>
+                <span>Investi</span>
+                <i />
               </div>
-              <b className={cn(s.headline, s.grad, s.ember, s.big)}>Plus-value</b>
-              <p>Prix d’achat, valeur actuelle et plus-values réalisées sur les reventes.</p>
-              <div className={cn(s.viz, s.bars)} aria-hidden>
-                <div className={s.bar} style={{ '--w': '58%' } as React.CSSProperties}>
-                  <span>Investi</span>
-                  <i />
-                </div>
-                <div className={cn(s.bar, s.now)} style={{ '--w': '100%' } as React.CSSProperties}>
-                  <span>Valeur</span>
-                  <i />
-                </div>
+              <div className={cn(s.bar, s.now)} style={{ '--w': '100%' } as React.CSSProperties}>
+                <span>Valeur</span>
+                <i />
               </div>
             </div>
           </article>
 
-          <article className={cn(s.tile, s.span2)}>
-            <div className={s.tileIn}>
-              <div className={s.tileHead}>
-                <span>Profil</span>
-                <span>Optionnel</span>
-              </div>
-              <h3>Page de collectionneur</h3>
-              <p>Classeurs complétés, vitrines, doubles et recherches sur une page publique.</p>
-              <div className={s.viz}>
-                <div className={s.profileCard}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={heroA.image} alt="" referrerPolicy="no-referrer" />
-                  <div>
-                    <b>Pseudo</b>
-                    <span>Avatar, couleur et présentation personnalisables</span>
-                  </div>
+          <article className={s.feature}>
+            <div className={s.tileHead}>
+              <span>Profil</span>
+              <span>Optionnel</span>
+            </div>
+            <h3>Page de collectionneur</h3>
+            <p>Classeurs complétés, vitrines, doubles et recherches sur une page publique.</p>
+            <div className={s.viz}>
+              <div className={s.profileCard}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={heroA.image} alt="" referrerPolicy="no-referrer" />
+                <div>
+                  <b>Pseudo</b>
+                  <span>Avatar, couleur et présentation personnalisables</span>
                 </div>
               </div>
             </div>
           </article>
+        </div>
+      </section>
+
+      {/* ---------- Partage ---------- */}
+      <section
+        className={cn(s.sec, s.snap, s.snapCenter)}
+        data-snap
+        id="partage"
+        aria-labelledby="partage-titre"
+      >
+        <div className={s.share}>
+          <div className={s.shareStack} aria-hidden>
+            <div className={s.shareCard}>
+              <header>
+                <span>Top 10</span>
+                <b>TCGWatch</b>
+              </header>
+              <h4>{top[0]?.releaseName ?? 'Extension'}</h4>
+              <ol>
+                {top.slice(0, 5).map((c, i) => (
+                  <li key={c.id}>
+                    {i + 1}. {c.name}
+                    <span>{formatPrice(c.price)}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className={s.shareCard}>
+              <header>
+                <span>Cote du jour</span>
+                <b>TCGWatch</b>
+              </header>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={heroB.image} alt="" referrerPolicy="no-referrer" />
+              <h4>{star?.name ?? 'Carte'}</h4>
+              <strong>{star ? formatPrice(star.price) : '—'}</strong>
+            </div>
+            <div className={s.shareCard}>
+              <header>
+                <span>Évolution du prix</span>
+                <b>TCGWatch</b>
+              </header>
+              <h4>30 jours</h4>
+              <svg className={s.chart} viewBox="0 0 300 92" preserveAspectRatio="none">
+                <path d={path} fill="none" stroke="#e8b923" strokeWidth="2.5" />
+              </svg>
+            </div>
+          </div>
+          <div>
+            <span className={s.label} style={{ display: 'block', marginBottom: 20 }}>
+              <b>04</b> — Partage
+            </span>
+            <h2 id="partage-titre" className={cn(s.headline, s.grad, s.lilac, s.h2)}>
+              Votre collection mérite mieux qu’une{' '}
+              <span className={cn(s.grad, s.ember, s.accent)}>capture d’écran.</span>
+            </h2>
+            <p className={s.lede} style={{ marginTop: 24, maxWidth: 560 }}>
+              Un clic sur une fiche, et TCGWatch génère un visuel soigné : la cote du jour d’une
+              carte, le Top 10 d’une extension, l’évolution du prix d’un scellé. Enregistrez-le ou
+              partagez-le dans vos groupes d’échange.
+            </p>
+            <div className={s.shareActions} aria-hidden>
+              <span>Cote du jour</span>
+              <span>Top 10 d’une extension</span>
+              <span>Évolution d’un prix</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -658,7 +948,7 @@ export default async function LandingPage() {
         <div className={s.faqGrid}>
           <div>
             <span className={s.label} style={{ display: 'block', marginBottom: 20 }}>
-              <b>04</b> — FAQ
+              <b>05</b> — FAQ
             </span>
             <h2 id="faq-titre" className={cn(s.headline, s.grad, s.lilac, s.h2)}>
               Questions
@@ -692,21 +982,27 @@ export default async function LandingPage() {
           <span className={cn(s.hud, s.hudBr)} aria-hidden />
           <div>
             <span className={s.label} style={{ display: 'block', marginBottom: 20 }}>
-              <b>05</b> — Inscription
+              <b>06</b> — Inscription
             </span>
             <h2 id="cta-titre" className={cn(s.headline, s.grad, s.lilac, s.ctaH2)}>
-              Suivez vos produits <span className={cn(s.grad, s.ember)}>dès aujourd’hui.</span>
+              Suivez vos produits{' '}
+              <span className={cn(s.grad, s.ember, s.accent)}>dès aujourd’hui.</span>
             </h2>
             <p className={s.lede} style={{ marginTop: 22, maxWidth: 520 }}>
               Création de compte en 30 secondes. Sélectionnez les produits à suivre et ajoutez vos
               premières cartes.
             </p>
-            <div style={{ marginTop: 36 }}>
+            <div style={{ marginTop: 36, display: 'flex', flexWrap: 'wrap', gap: 16 }}>
               <Link href={signUp} className={s.glowBtn}>
                 <span>
                   {open ? 'Créer un compte' : 'Se connecter'} <Arrow />
                 </span>
               </Link>
+              {open && (
+                <Link href="/connexion" className={cn(s.btn, s.btnGhost)}>
+                  Se connecter
+                </Link>
+              )}
             </div>
           </div>
           <div className={s.ctaSide}>

@@ -3,9 +3,11 @@ import { cookies } from 'next/headers';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/inter-tight';
 import '@fontsource-variable/jetbrains-mono';
+import '@fontsource-variable/playfair-display';
+import '@fontsource-variable/playfair-display/wght-italic.css';
 import './globals.css';
 import { ServiceWorkerRegister } from '@/components/sw-register';
-import { parseTheme } from '@/lib/theme';
+import { parsePalette, parseTheme } from '@/lib/theme';
 
 const DESCRIPTION =
   'Le tout-en-1 de l’univers Pokémon : retours en stock, prix des boutiques, alertes Telegram et collection de cartes.';
@@ -46,9 +48,12 @@ export const dynamic = 'force-dynamic';
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   // Thème choisi dans l'en-tête (cookie) : posé côté serveur, sans flash au chargement.
-  const theme = parseTheme((await cookies()).get('theme')?.value);
+  const jar = await cookies();
+  const theme = parseTheme(jar.get('theme')?.value);
+  // Couleur du site (menu du compte) : violet d'origine ou or.
+  const palette = parsePalette(jar.get('palette')?.value);
   return (
-    <html lang="fr" data-theme={theme}>
+    <html lang="fr" data-theme={theme} data-palette={palette}>
       <body>
         {children}
         <ServiceWorkerRegister />
