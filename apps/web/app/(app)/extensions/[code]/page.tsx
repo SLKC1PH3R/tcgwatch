@@ -1,6 +1,7 @@
-import { Check, Plus } from 'lucide-react';
+import { Check, Plus, SlidersHorizontal } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ShareVisual } from '@/components/share-visual';
 import { notFound } from 'next/navigation';
 import { after } from 'next/server';
 import {
@@ -11,6 +12,7 @@ import {
   todayUtc,
   type ProductTypeKey,
 } from '@tcgwatch/shared';
+import { AutoSubmitForm } from '@/components/auto-submit-form';
 import { AvailabilityBadge } from '@/components/availability-badge';
 import { Countdown } from '@/components/countdown';
 import { FitPage } from '@/components/fit-page';
@@ -25,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   getExtension,
+  CARD_SORTS,
   getExtensionCards,
   getExtensionChaseCards,
   getExtensionDates,
@@ -51,7 +54,14 @@ const CHART_COLORS = ['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)', 'var
 
 type Props = {
   params: Promise<{ code: string }>;
-  searchParams: Promise<{ onglet?: string; rarete?: string; type?: string; secretes?: string }>;
+  searchParams: Promise<{
+    onglet?: string;
+    rarete?: string;
+    type?: string;
+    secretes?: string;
+    q?: string;
+    tri?: string;
+  }>;
 };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -87,6 +97,11 @@ export default async function ExtensionPage({ params, searchParams }: Props) {
         description={<ExtensionFacts ext={ext} />}
         actions={
           <span className="flex items-center gap-3">
+            <ShareVisual
+              src={`/partage/extension/${encodeURIComponent(ext.tcgdexId!)}`}
+              filename={`tcgwatch-top10-${ext.tcgdexId}`}
+              label="Top 10 en visuel"
+            />
             {ext.symbolUrl && (
               <SafeImg src={ext.symbolUrl} alt="Symbole" className="size-9 object-contain" />
             )}
@@ -161,9 +176,12 @@ export default async function ExtensionPage({ params, searchParams }: Props) {
         {tab === 'cartes' && (
           <CardsTab
             ext={ext}
-            rarity={query.rarete}
-            type={query.type}
+            rarity={query.rarete || undefined}
+            type={query.type || undefined}
             secret={query.secretes === '1'}
+            q={query.q || undefined}
+            sort={query.tri || undefined}
+            base={base}
             href={(extra) => tabHref('cartes', extra)}
           />
         )}
@@ -300,15 +318,21 @@ async function CardsTab({
   rarity,
   type,
   secret,
+  q,
+  sort,
+  base,
   href,
 }: {
   ext: Extension;
   rarity?: string;
   type?: string;
   secret: boolean;
+  q?: string;
+  sort?: string;
+  base: string;
   href: (extra: Record<string, string | undefined>) => string;
 }) {
-  const data = await getExtensionCards(ext, { rarity, type, secret });
+  const data = await getExtensionCards(ext, { rarity, type, secret, q, sort });
   if (data.total === 0) {
     return (
       <EmptyCard text="Les cartes de cette extension n’ont pas encore été importées (import TCGdex en tâche de fond)." />
@@ -317,112 +341,158 @@ async function CardsTab({
   // Cotes manquantes ou de plus de 24 h : relues après l'affichage, visibles au passage suivant.
   const stale = staleCardIds(data.cards);
   if (stale.length) after(() => refreshCardPrices(stale).then(() => undefined));
-  const current = { rarete: rarity, type, secretes: secret ? '1' : undefined };
-  const chip = (label: string, params: Record<string, string | undefined>, active: boolean) => (
-    <Link
-      key={label}
-      href={href({ ...current, ...params })}
-      aria-current={active ? 'true' : undefined}
-      className={cn(
-        'rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors hover:bg-accent',
-        active && 'border-primary bg-primary text-primary-foreground hover:bg-primary/90',
-      )}
-    >
-      {label}
-    </Link>
-  );
-  const returnTo = href(current);
+  const returnTo = href({ rarete: rarity, type, secretes: secret ? '1' : undefined, q, tri: sort });
+  const select = 'h-10 min-w-0 rounded-lg border bg-background px-3 text-sm';
 
   return (
-    <Card>
-      <CardHeader className="flex-col gap-3">
-        <div className="space-y-1">
-          <CardTitle>
-            {data.cards.length === data.total
-              ? `${data.total} cartes`
-              : `${data.cards.length} cartes sur ${data.total}`}
-          </CardTitle>
-          <CardDescription>
-            Cote Cardmarket (tendance) via TCGdex, mise à jour au plus une fois par jour.
-            {stale.length > 0 &&
-              ` ${stale.length} cote${stale.length > 1 ? 's' : ''} en cours de mise à jour : rechargez la page dans un instant.`}
-          </CardDescription>
+    <div className="space-y-5">
+      <AutoSubmitForm
+        action={base}
+        className="space-y-3 rounded-2xl border bg-card p-4"
+        aria-label="Filtres des cartes"
+      >
+        <input type="hidden" name="onglet" value="cartes" />
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          <SlidersHorizontal aria-hidden className="size-4 text-primary" /> Filtres
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
+          <input
+            type="search"
+            name="q"
+            defaultValue={q}
+            placeholder="Rechercher une carte…"
+            aria-label="Rechercher une carte"
+            className={select}
+          />
+          <select name="rarete" defaultValue={rarity ?? ''} aria-label="Rareté" className={select}>
+            <option value="">Toutes raretés</option>
+            {data.rarities.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+          <select name="type" defaultValue={type ?? ''} aria-label="Type" className={select}>
+            <option value="">Tous types</option>
+            {data.types.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <select
+            name="secretes"
+            defaultValue={secret ? '1' : ''}
+            aria-label="Cartes secrètes"
+            className={select}
+            disabled={ext.cardCountOfficial === null}
+          >
+            <option value="">Toutes les cartes</option>
+            <option value="1">Cartes secrètes</option>
+          </select>
+          <select
+            name="tri"
+            defaultValue={sort ?? 'numero'}
+            aria-label="Trier par"
+            className={select}
+          >
+            {CARD_SORTS.map((o) => (
+              <option key={o.key} value={o.key}>
+                {o.label}
+              </option>
+            ))}
+          </select>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {chip('Toutes raretés', { rarete: undefined }, !rarity)}
-          {data.rarities.map((r) => chip(r, { rarete: r }, rarity === r))}
-        </div>
-        {data.types.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {chip('Tous types', { type: undefined }, !type)}
-            {data.types.map((t) => chip(t, { type: t }, type === t))}
-          </div>
-        )}
-        {ext.cardCountOfficial !== null && (
-          <div className="flex flex-wrap gap-1.5">
-            {chip('Toutes les cartes', { secretes: undefined }, !secret)}
-            {chip('Cartes secrètes', { secretes: '1' }, secret)}
-          </div>
-        )}
-      </CardHeader>
-      <CardContent>
-        {data.cards.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Aucune carte pour ces filtres.</p>
-        ) : (
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
-            {data.cards.map((c) => (
-              <li key={c.id} className="flex flex-col gap-1.5">
-                <Link href={`/cartes/${encodeURIComponent(c.id)}`} className="group block">
-                  <div className="aspect-[63/88] overflow-hidden rounded-lg border bg-muted">
-                    {c.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        referrerPolicy="no-referrer"
-                        src={c.image}
-                        alt={c.name}
-                        loading="lazy"
-                        className="size-full object-cover transition-transform group-hover:scale-[1.03]"
-                      />
-                    ) : (
-                      <span className="flex size-full items-center justify-center p-2 text-center text-xs text-muted-foreground">
-                        Image indisponible
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1 truncate text-sm font-medium group-hover:underline">
-                    {c.name}
-                  </p>
-                </Link>
-                <p className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
-                  <span className="truncate">
+        <p className="text-xs text-muted-foreground">
+          {data.cards.length === data.total
+            ? `${data.total} cartes`
+            : `${data.cards.length} cartes sur ${data.total}`}
+          {' · '}Cote Cardmarket (tendance), variation sur la moyenne 30 jours.
+          {stale.length > 0 &&
+            ` ${stale.length} cote${stale.length > 1 ? 's' : ''} en cours de mise à jour.`}
+        </p>
+        <noscript>
+          <Button type="submit" size="sm">
+            Filtrer
+          </Button>
+        </noscript>
+      </AutoSubmitForm>
+
+      {data.cards.length === 0 ? (
+        <p className="rounded-2xl border py-12 text-center text-sm text-muted-foreground">
+          Aucune carte pour ces filtres.
+        </p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          {data.cards.map((c) => (
+            <li key={c.id} className="flex flex-col">
+              <Link
+                href={`/cartes/${encodeURIComponent(c.id)}`}
+                className="group flex flex-1 flex-col overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+              >
+                <span className="block aspect-[63/88] overflow-hidden bg-muted">
+                  {c.image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      referrerPolicy="no-referrer"
+                      src={c.image}
+                      alt={c.name}
+                      loading="lazy"
+                      className="size-full object-cover transition-transform group-hover:scale-[1.03]"
+                    />
+                  ) : (
+                    <span className="flex size-full items-center justify-center p-2 text-center text-xs text-muted-foreground">
+                      Image indisponible
+                    </span>
+                  )}
+                </span>
+                <span className="flex flex-1 flex-col gap-1 p-3">
+                  <span className="truncate font-semibold">{c.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
                     n° {c.localId}
                     {ext.cardCountOfficial ? `/${ext.cardCountOfficial}` : ''}
                     {c.rarity ? ` · ${c.rarity}` : ''}
                   </span>
-                  <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                    {c.price !== null ? formatPrice(c.price) : '—'}
+                  <span className="mt-auto flex items-center justify-between gap-2 pt-1.5">
+                    <span className="font-semibold text-primary tabular-nums">
+                      {c.price !== null ? formatPrice(c.price) : '—'}
+                    </span>
+                    {c.change !== null && (
+                      <span
+                        className={cn(
+                          'rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+                          c.change >= 0
+                            ? 'bg-success/15 text-success'
+                            : 'bg-destructive/15 text-destructive',
+                        )}
+                        title="Cote du jour face à la moyenne des 30 derniers jours"
+                      >
+                        {c.change >= 0 ? '+' : ''}
+                        {c.change.toFixed(1).replace('.', ',')} %
+                      </span>
+                    )}
                   </span>
-                </p>
-                {c.nameMissing && (
-                  <p className="text-warning-foreground text-[11px]">Nom FR manquant</p>
-                )}
-                {c.tracked ? (
-                  <Badge variant="success" className="w-fit">
-                    <Check /> Suivie
-                  </Badge>
-                ) : (
-                  <form action={trackCardAction.bind(null, c.id, returnTo)}>
-                    <Button size="sm" variant="outline" type="submit" className="h-7 w-full">
-                      <Plus /> Suivre cette carte
-                    </Button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </CardContent>
-    </Card>
+                  {c.nameMissing && (
+                    <span className="text-warning-foreground text-[11px]">Nom FR manquant</span>
+                  )}
+                </span>
+              </Link>
+              {c.tracked ? (
+                <Badge variant="success" className="mt-1.5 w-fit">
+                  <Check /> Suivie
+                </Badge>
+              ) : (
+                <form action={trackCardAction.bind(null, c.id, returnTo)} className="mt-1.5">
+                  <Button size="sm" variant="ghost" type="submit" className="h-7 w-full text-xs">
+                    <Plus /> Suivre cette carte
+                  </Button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

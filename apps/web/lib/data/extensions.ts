@@ -1,7 +1,7 @@
 import 'server-only';
 import { Prisma, prisma } from '@tcgwatch/db';
 import { cardmarketProductId, cardmarketQuote, tcgdexAsset, TcgdexClient } from '@tcgwatch/market';
-import { boosterCount, toNumber } from '@tcgwatch/shared';
+import { boosterCount, fold, toNumber } from '@tcgwatch/shared';
 import { getProductsByIds, type ProductDTO } from './products';
 
 /** Durée de validité d'une cote de carte lue sur TCGdex (Cardmarket). */
@@ -47,7 +47,21 @@ export interface CardFilters {
   rarity?: string;
   type?: string;
   secret?: boolean;
+  /** Nom ou numéro de la carte. */
+  q?: string;
+  /** numero (défaut), prix-desc, prix-asc, hausse, baisse, nom. */
+  sort?: string;
 }
+
+/** Tris des cartes d'une extension. */
+export const CARD_SORTS = [
+  { key: 'numero', label: 'Numéro' },
+  { key: 'prix-desc', label: 'Prix décroissant' },
+  { key: 'prix-asc', label: 'Prix croissant' },
+  { key: 'hausse', label: 'Plus forte hausse' },
+  { key: 'baisse', label: 'Plus forte baisse' },
+  { key: 'nom', label: 'Nom (A → Z)' },
+] as const;
 
 /** Cartes de l'extension (ordre du numéro), avec filtres et valeurs possibles des filtres. */
 export async function getExtensionCards(ext: Extension, filters: CardFilters) {
@@ -70,29 +84,59 @@ export async function getExtensionCards(ext: Extension, filters: CardFilters) {
   const types = [...new Set(cards.flatMap((c) => c.types))].sort((a, b) =>
     a.localeCompare(b, 'fr'),
   );
+  const needle = filters.q?.trim() ? fold(filters.q.trim()) : null;
   const shown = cards.filter(
     (c) =>
       (!filters.rarity || c.rarity === filters.rarity) &&
       (!filters.type || c.types.includes(filters.type)) &&
-      (!filters.secret || isSecret(c)),
+      (!filters.secret || isSecret(c)) &&
+      (!needle || fold(c.name).includes(needle) || c.localId === filters.q!.trim()),
   );
   return {
     total: cards.length,
     rarities,
     types,
-    cards: shown.map((c) => ({
-      id: c.id,
-      localId: c.localId,
-      name: c.name,
-      nameMissing: c.nameMissing,
-      image: tcgdexAsset(c.imageUrl ?? undefined, '/low.webp') ?? null,
-      rarity: c.rarity,
-      secret: isSecret(c),
-      tracked: tracked.has(c.id),
-      price: toNumber(c.priceTrend) ?? toNumber(c.priceAvg30),
-      priceAt: c.priceAt,
-    })),
+    cards: shown
+      .map((c) => ({
+        id: c.id,
+        localId: c.localId,
+        name: c.name,
+        nameMissing: c.nameMissing,
+        image: tcgdexAsset(c.imageUrl ?? undefined, '/low.webp') ?? null,
+        rarity: c.rarity,
+        secret: isSecret(c),
+        tracked: tracked.has(c.id),
+        price: toNumber(c.priceTrend) ?? toNumber(c.priceAvg30),
+        // Variation de la cote du jour sur la moyenne des 30 derniers jours.
+        change:
+          toNumber(c.priceTrend) !== null && (toNumber(c.priceAvg30) ?? 0) > 0
+            ? ((toNumber(c.priceTrend)! - toNumber(c.priceAvg30)!) / toNumber(c.priceAvg30)!) * 100
+            : null,
+        priceAt: c.priceAt,
+      }))
+      .sort(cardSorter(filters.sort)),
   };
+}
+
+type SortableCard = { name: string; price: number | null; change: number | null };
+
+/** Comparateur du tri choisi ; les cartes sans cote vont à la fin. */
+function cardSorter(sort?: string): (a: SortableCard, b: SortableCard) => number {
+  const last = (v: number | null, dir: 1 | -1) => (v === null ? Infinity : dir * v);
+  switch (sort) {
+    case 'prix-desc':
+      return (a, b) => last(a.price, -1) - last(b.price, -1);
+    case 'prix-asc':
+      return (a, b) => last(a.price, 1) - last(b.price, 1);
+    case 'hausse':
+      return (a, b) => last(a.change, -1) - last(b.change, -1);
+    case 'baisse':
+      return (a, b) => last(a.change, 1) - last(b.change, 1);
+    case 'nom':
+      return (a, b) => a.name.localeCompare(b.name, 'fr');
+    default:
+      return () => 0;
+  }
 }
 
 /** Cartes dont la cote manque ou date de plus de 24 h. */

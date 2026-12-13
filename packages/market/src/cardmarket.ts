@@ -259,6 +259,18 @@ export function matchSealedProduct(
 }
 
 /**
+ * Carton scellé Cardmarket (« Delta Reign 10 Elite Trainer Box Case », « … Booster Box Case ») :
+ * case d'ETB ou de displays ; null pour le reste (cases de blisters, Pokémon Center…).
+ */
+export function cardmarketCaseKind(cm: { name: string }): 'etb' | 'display' | null {
+  const n = cm.name.trim();
+  if (/pok[ée]mon center/i.test(n)) return null;
+  if (/elite trainer box case$/i.test(n)) return 'etb';
+  if (/booster box case$/i.test(n) && !/\(18 boosters?\)/i.test(n)) return 'display';
+  return null;
+}
+
+/**
  * Extension Cardmarket de chaque extension locale, déduite de ses cartes déjà reliées à
  * Cardmarket (`idExpansion` majoritaire de leurs produits).
  */

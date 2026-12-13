@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cardmarketSlug,
   cardmarketUrl,
+  ebaySoldUrl,
   marketplaceLinks,
   marketSearchQuery,
   plausibleMarketPrice,
@@ -84,7 +85,7 @@ describe('places de marché', () => {
     expect(
       cardmarketUrl({ name: 'Pitch Black Booster Box', category: 'Pokémon Display' }, 'x'),
     ).toBe(
-      'https://www.cardmarket.com/fr/Pokemon/Products/Booster-Boxes/Pitch-Black-Booster-Box?language=2',
+      'https://www.cardmarket.com/fr/Pokemon/Products/Booster-Boxes/Pitch-Black-Booster-Box?sellerCountry=12&sellerReputation=2&language=2',
     );
     expect(cardmarketSlug('Black & White Booster Box')).toBe('Black-White-Booster-Box');
     expect(cardmarketSlug('Roaring Skies: Storm Rider Theme Deck')).toBe(
@@ -98,5 +99,14 @@ describe('places de marché', () => {
     expect(cardmarketUrl({ name: 'Some Lot', category: 'Pokémon Lot' }, 'x')).toContain(
       '/Products/Search?searchString=Some+Lot',
     );
+  });
+
+  it('ventes réussies eBay.fr, en France et en français', () => {
+    const url = new URL(ebaySoldUrl('Case ETB Règne Delta'));
+    expect(url.searchParams.get('_nkw')).toBe('Case ETB Règne Delta');
+    expect(url.searchParams.get('LH_Sold')).toBe('1');
+    expect(url.searchParams.get('LH_Complete')).toBe('1');
+    expect(url.searchParams.get('LH_PrefLoc')).toBe('1');
+    expect(url.searchParams.get('_sop')).toBe('13');
   });
 });

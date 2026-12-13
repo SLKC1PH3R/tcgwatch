@@ -40,6 +40,12 @@ describe('daysUntil', () => {
 });
 
 describe('guessProductType', () => {
+  it('cases : cartons de plusieurs ETB ou displays', () => {
+    expect(guessProductType('Case ETB Règne Delta')).toBe('CASE');
+    expect(guessProductType('Case de 6 Displays Flammes Fantasmagoriques')).toBe('CASE');
+    expect(guessProductType('Pitch Black Booster Box Case')).toBe('CASE');
+    expect(guessProductType('Coffret Dresseur d’Élite Règne Delta')).toBe('ETB');
+  });
   it.each([
     ['Coffret Dresseur d’Élite Pokémon Règne Delta', 'ETB'],
     ['Pokémon ME06 - Règne Delta - Pack 3 Boosters', 'TRIPACK'],

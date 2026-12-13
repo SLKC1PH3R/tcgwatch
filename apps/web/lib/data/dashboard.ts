@@ -20,6 +20,7 @@ const TYPE_SHORT: Record<ProductTypeKey, string> = {
   MINI_TIN: 'Mini Tins',
   POKEBOX: 'Pokébox',
   DECK: 'Decks',
+  CASE: 'Cases',
   AUTRE: 'Autres',
 };
 

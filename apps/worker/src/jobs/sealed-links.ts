@@ -2,6 +2,7 @@ import { prisma } from '@tcgwatch/db';
 import {
   type CardmarketGuideProvider,
   type CardmarketProduct,
+  cardmarketCaseKind,
   expansionsOfReleases,
   matchSealedProduct,
   plausibleCardmarketMatch,
@@ -62,6 +63,10 @@ export async function linkSealedProducts(
     p.cardmarketId = match;
     linked++;
   }
+  // Cases (cartons de 10 ETB, de 6 displays) que Cardmarket référence pour l'extension :
+  // créées au catalogue, avec leur lien Cardmarket (cote dès le relevé du guide).
+  linked += await createCaseProducts(products, expansionOf, byExpansion);
+
   // Nom (anglais) et catégorie Cardmarket des produits liés : lien direct vers leur fiche.
   for (const p of products) {
     const cm = p.cardmarketId ? list.get(p.cardmarketId) : undefined;
@@ -78,4 +83,79 @@ export async function linkSealedProducts(
     p.cardmarketCategory = category;
   }
   return linked;
+}
+
+const CASE_NAMES = { etb: 'Case ETB', display: 'Case Displays' } as const;
+
+const slugify = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/**
+ * Crée « Case ETB {extension} » et « Case Displays {extension} » quand Cardmarket les
+ * référence et qu'ils manquent au catalogue. Photo : celle de l'ETB ou du display de
+ * l'extension. Les produits créés rejoignent `products` (cotés dans la foulée).
+ */
+async function createCaseProducts(
+  products: SealedRef[],
+  expansionOf: Map<string, number>,
+  byExpansion: Map<number, CardmarketProduct[]>,
+): Promise<number> {
+  const extensionIds = [...expansionOf.keys()];
+  if (extensionIds.length === 0) return 0;
+  const releases = await prisma.release.findMany({
+    where: { id: { in: extensionIds } },
+    select: {
+      id: true,
+      nameFr: true,
+      releaseDate: true,
+      extensionProducts: { select: { type: true, imageUrl: true, cardmarketId: true } },
+    },
+  });
+  let created = 0;
+  for (const rel of releases) {
+    const expansion = expansionOf.get(rel.id)!;
+    const known = new Set(rel.extensionProducts.map((p) => p.cardmarketId).filter(Boolean));
+    const haveType = new Set(
+      rel.extensionProducts.filter((p) => p.type === 'CASE').map((p) => p.cardmarketId),
+    );
+    for (const cm of byExpansion.get(expansion) ?? []) {
+      const kind = cardmarketCaseKind(cm);
+      if (!kind || known.has(cm.idProduct) || haveType.has(cm.idProduct)) continue;
+      const name = `${CASE_NAMES[kind]} ${rel.nameFr}`;
+      const slug = slugify(name);
+      if (await prisma.product.findUnique({ where: { slug }, select: { id: true } })) continue;
+      const image = rel.extensionProducts.find(
+        (p) => p.type === (kind === 'etb' ? 'ETB' : 'DISPLAY') && p.imageUrl,
+      )?.imageUrl;
+      const product = await prisma.product.create({
+        data: {
+          name,
+          slug,
+          type: 'CASE',
+          imageUrl: image ?? null,
+          images: image ? [image] : [],
+          extensionId: rel.id,
+          releaseDate: rel.releaseDate,
+          cardmarketId: cm.idProduct,
+          cardmarketName: cm.name,
+          cardmarketCategory: cm.categoryName ?? null,
+        },
+        select: { id: true, name: true, type: true, releaseDate: true, extensionId: true },
+      });
+      products.push({
+        ...product,
+        cardmarketId: cm.idProduct,
+        cardmarketName: cm.name,
+        cardmarketCategory: cm.categoryName ?? null,
+      });
+      known.add(cm.idProduct);
+      created++;
+    }
+  }
+  return created;
 }

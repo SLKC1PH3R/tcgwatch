@@ -12,7 +12,6 @@ const FIT_PAGES = [
   '/produits/prix',
   '/marche',
   '/marche/indice',
-  '/series',
   '/cartes',
   '/collection',
   '/collection/cartes',
@@ -28,6 +27,9 @@ const FIT_PAGES = [
   '/calculateurs/budget',
   '/calculateurs/rentabilite',
 ];
+
+/** Catalogues : pages qui défilent (grille de produits, extensions par série). */
+const SCROLL_PAGES = ['/series', '/series/cartes'];
 
 const pageMetrics = () => ({
   scroll: document.scrollingElement!.scrollHeight - window.innerHeight,
@@ -50,7 +52,7 @@ test.describe('plein écran (1440 × 900)', () => {
 
 test.describe('mobile (390 × 844)', () => {
   test.use({ viewport: { width: 390, height: 844 } });
-  for (const path of FIT_PAGES) {
+  for (const path of [...FIT_PAGES, ...SCROLL_PAGES]) {
     test(`${path} sans débordement horizontal`, async ({ page }) => {
       await page.goto(path);
       const m = await page.evaluate(pageMetrics);

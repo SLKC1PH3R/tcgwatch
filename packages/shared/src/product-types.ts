@@ -9,6 +9,7 @@ export const PRODUCT_TYPES = [
   'MINI_TIN',
   'POKEBOX',
   'DECK',
+  'CASE',
   'AUTRE',
 ] as const;
 export type ProductTypeKey = (typeof PRODUCT_TYPES)[number];
@@ -24,12 +25,21 @@ export const PRODUCT_TYPE_LABELS: Record<ProductTypeKey, string> = {
   MINI_TIN: 'Mini Tin',
   POKEBOX: 'Pokébox',
   DECK: 'Deck',
+  CASE: 'Case (carton scellé)',
   AUTRE: 'Autre',
 };
 
 /** Devine le type de produit à partir d'un intitulé de fiche revendeur. */
 export function guessProductType(title: string): ProductTypeKey {
   const t = title.toLowerCase();
+  // Carton de plusieurs ETB ou displays, avant les formats qu'il contient.
+  if (
+    /^case\b|\bcase (?:de |d['’])?(?:\d+ )?(?:etb|displays?|blisters?)|\b(?:etb|display|trainer box|booster box) case\b/.test(
+      t,
+    )
+  ) {
+    return 'CASE';
+  }
   if (/dresseur d.?[ée]lite|elite trainer box|\betb\b/.test(t)) return 'ETB';
   // « Display Baggaïd 3 Boosters » : un pack vendu en présentoir, pas une boîte de 36.
   if (/display/.test(t) && /\b3\s*boosters?\b/.test(t)) return 'TRIPACK';

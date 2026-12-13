@@ -138,18 +138,36 @@ export interface CardmarketRef {
 }
 
 /**
- * Fiche Cardmarket du produit, offres en français (`language=2`) ; recherche sur le nom quand
- * la catégorie n'a pas d'adresse connue.
+ * Fiche Cardmarket du produit, offres en français (`language=2`) de vendeurs en France
+ * (`sellerCountry=12`) bien notés (`sellerReputation=2`) ; recherche sur le nom quand la
+ * catégorie n'a pas d'adresse connue.
  */
 export function cardmarketUrl(ref: CardmarketRef, fallbackQuery: string): string {
   const path = ref.category ? CARDMARKET_PATHS[ref.category] : undefined;
   const slug = ref.name ? cardmarketSlug(ref.name) : '';
   if (path && slug) {
-    return `https://www.cardmarket.com/fr/Pokemon/Products/${path}/${slug}?language=2`;
+    return `https://www.cardmarket.com/fr/Pokemon/Products/${path}/${slug}?sellerCountry=12&sellerReputation=2&language=2`;
   }
   return `https://www.cardmarket.com/fr/Pokemon/Products/Search?${new URLSearchParams({
     searchString: ref.name ?? fallbackQuery,
   })}`;
+}
+
+/**
+ * Ventes réussies sur eBay.fr (« vendus », annonces terminées), en France, en français, les
+ * plus récentes d'abord : le prix auquel le produit part vraiment.
+ */
+export function ebaySoldUrl(query: string): string {
+  const params = new URLSearchParams({
+    _nkw: query,
+    LH_Sold: '1',
+    LH_Complete: '1',
+    LH_PrefLoc: '1',
+    _fcid: '71',
+    _sop: '13',
+    Langue: 'Français',
+  });
+  return `https://www.ebay.fr/sch/i.html?${params}`;
 }
 
 export interface MarketplaceLink {

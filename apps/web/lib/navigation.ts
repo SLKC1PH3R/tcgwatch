@@ -301,17 +301,17 @@ export const NAV: NavEntry[] = [
         items: [
           {
             href: '/series',
-            label: 'Par produit',
+            label: 'Catalogue des produits',
             icon: Package,
-            hint: 'Séries, extensions et leurs produits scellés',
+            hint: 'Tous les produits scellés : filtres par type et par extension, cote du jour',
             active: (p, q) =>
               p === '/series' || (p.startsWith('/extensions') && q.get('onglet') !== 'cartes'),
           },
           {
             href: '/series/cartes',
-            label: 'Par cartes',
+            label: 'Catalogue des cartes',
             icon: Layers,
-            hint: 'Valeur des cartes de chaque extension',
+            hint: 'Toutes les extensions par série, et les cartes de chacune',
             active: (p, q) =>
               p === '/series/cartes' ||
               p.startsWith('/cartes') ||

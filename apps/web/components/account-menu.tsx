@@ -4,6 +4,7 @@ import { ChevronDown, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
+import { PaletteToggle } from '@/components/palette-toggle';
 import { ACCOUNT_LINKS } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { logoutAction } from '@/app/(auth)/actions';
@@ -71,6 +72,7 @@ export function AccountMenu({ name, className }: { name: string; className?: str
               </li>
             ))}
           </ul>
+          <PaletteToggle className="mt-1 border-t" />
           <form action={logoutAction} className="mt-1 border-t pt-1">
             <button
               type="submit"

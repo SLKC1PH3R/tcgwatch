@@ -71,6 +71,9 @@ export interface ProductDTO {
   slug: string;
   externalId: string | null;
   type: string;
+  /** Produit Cardmarket (nom anglais, catégorie) : lien direct vers sa fiche. */
+  cardmarketName: string | null;
+  cardmarketCategory: string | null;
   ean: string | null;
   imageUrl: string | null;
   /** Image affichée : saisie, sinon galerie, sinon image d'une fiche revendeur. */
@@ -160,6 +163,8 @@ function toProductDTO(p: ProductRow): ProductDTO {
     slug: p.slug,
     externalId: p.externalId,
     type: p.type,
+    cardmarketName: p.cardmarketName,
+    cardmarketCategory: p.cardmarketCategory,
     ean: p.ean,
     imageUrl: p.imageUrl,
     displayImage: p.imageUrl ?? p.images[0] ?? listings.find((l) => l.imageUrl)?.imageUrl ?? null,

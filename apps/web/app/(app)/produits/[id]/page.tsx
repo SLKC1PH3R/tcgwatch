@@ -11,6 +11,8 @@ import {
 import { prisma } from '@tcgwatch/db';
 import {
   boosterCount,
+  cardmarketUrl,
+  ebaySoldUrl,
   formatDate,
   formatDateTime,
   formatPercent,
@@ -38,6 +40,7 @@ import { setProductAlertMuteAction } from '../../alertes/actions';
 import { requireUser } from '@/lib/auth';
 import { ReportButton } from '@/components/report-button';
 import { SaleListingDialog } from '@/components/sale-listing-dialog';
+import { ShareVisual } from '@/components/share-visual';
 import { cn } from '@/lib/utils';
 import { getProduct } from '@/lib/data/products';
 import { getListingLows, type ListingLow, lowVerdict } from '@/lib/data/price-records';
@@ -197,6 +200,33 @@ export default async function ProductPage({ params, searchParams }: Props) {
                     </Link>
                   </Button>
                 )}
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={cardmarketUrl(
+                      { name: product.cardmarketName, category: product.cardmarketCategory },
+                      product.name,
+                    )}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Offres en français de vendeurs en France"
+                  >
+                    Cardmarket <ExternalLink />
+                  </a>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a
+                    href={ebaySoldUrl(product.name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Ventes réussies sur eBay.fr"
+                  >
+                    eBay vendus <ExternalLink />
+                  </a>
+                </Button>
+                <ShareVisual
+                  src={`/partage/produit/${product.id}`}
+                  filename={`tcgwatch-${product.slug}`}
+                />
                 <SaleListingDialog
                   item={{ kind: 'product', name: product.name, typeLabel }}
                   references={[

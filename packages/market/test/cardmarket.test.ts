@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   CardmarketGuideProvider,
+  cardmarketCaseKind,
   plausibleCardmarketMatch,
   quoteFromGuide,
 } from '../src/cardmarket';
@@ -211,5 +212,15 @@ describe('contrôle des liens Cardmarket', () => {
         d('2025-06-13'),
       ),
     ).toBe(false);
+  });
+});
+
+describe('cardmarketCaseKind', () => {
+  it('cases d’ETB et de displays seulement', () => {
+    expect(cardmarketCaseKind({ name: 'Delta Reign 10 Elite Trainer Box Case' })).toBe('etb');
+    expect(cardmarketCaseKind({ name: 'Delta Reign Booster Box Case' })).toBe('display');
+    expect(cardmarketCaseKind({ name: 'Delta Reign Booster Box (18 Boosters) Case' })).toBeNull();
+    expect(cardmarketCaseKind({ name: 'Pokémon Center Elite Trainer Box Case' })).toBeNull();
+    expect(cardmarketCaseKind({ name: 'Delta Reign Elite Trainer Box' })).toBeNull();
   });
 });
