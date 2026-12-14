@@ -12,12 +12,15 @@ export function ShareVisual({
   src,
   filename,
   label = 'Créer un visuel',
+  iconOnly = false,
 }: {
   /** Adresse de l'image (/partage/...). */
   src: string;
   /** Nom du fichier enregistré, sans extension. */
   filename: string;
   label?: string;
+  /** Bouton carré avec la seule icône de partage (le libellé devient l'info-bulle). */
+  iconOnly?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(false);
@@ -53,9 +56,23 @@ export function ShareVisual({
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" onClick={open}>
-        <ImageIcon /> {label}
-      </Button>
+      {iconOnly ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          onClick={open}
+          aria-label={label}
+          title={label}
+          className="size-10 rounded-xl bg-background/40"
+        >
+          <Share2 />
+        </Button>
+      ) : (
+        <Button type="button" variant="outline" size="sm" onClick={open}>
+          <ImageIcon /> {label}
+        </Button>
+      )}
       <dialog
         ref={dialog}
         aria-label="Visuel à partager"

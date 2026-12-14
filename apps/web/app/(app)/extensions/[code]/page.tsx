@@ -1,4 +1,12 @@
-import { Check, Plus, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  Hash,
+  Layers,
+  Plus,
+  SlidersHorizontal,
+} from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ShareVisual } from '@/components/share-visual';
@@ -16,8 +24,6 @@ import { AutoSubmitForm } from '@/components/auto-submit-form';
 import { AvailabilityBadge } from '@/components/availability-badge';
 import { Countdown } from '@/components/countdown';
 import { FitPage } from '@/components/fit-page';
-import { KeyStrip } from '@/components/key-strip';
-import { PageHeader } from '@/components/page-header';
 import { SafeImg } from '@/components/safe-img';
 import { Sparkline } from '@/components/sparkline';
 import { Thumb } from '@/components/thumb';
@@ -92,62 +98,9 @@ export default async function ExtensionPage({ params, searchParams }: Props) {
 
   return (
     <FitPage>
-      <PageHeader
-        title={ext.nameFr}
-        description={<ExtensionFacts ext={ext} />}
-        actions={
-          <span className="flex items-center gap-3">
-            <ShareVisual
-              src={`/partage/extension/${encodeURIComponent(ext.tcgdexId!)}`}
-              filename={`tcgwatch-top10-${ext.tcgdexId}`}
-              label="Top 10 en visuel"
-            />
-            {ext.symbolUrl && (
-              <SafeImg src={ext.symbolUrl} alt="Symbole" className="size-9 object-contain" />
-            )}
-            {ext.imageUrl && (
-              <SafeImg
-                src={ext.imageUrl}
-                alt={`Logo ${ext.nameFr}`}
-                className="h-14 max-w-48 object-contain"
-              />
-            )}
-          </span>
-        }
-      />
-
-      <KeyStrip
-        className="max-sm:hidden"
-        items={[
-          {
-            label: 'Sortie FR',
-            value: ext.releaseDate ? formatDate(ext.releaseDate) : '—',
-            hint: ext.serieRef?.name ?? ext.serie ?? undefined,
-          },
-          {
-            label: 'Cartes',
-            value: String(ext.cardCountOfficial ?? ext._count.cards),
-            hint:
-              ext.cardCountTotal && ext.cardCountOfficial !== null
-                ? ext.cardCountTotal > ext.cardCountOfficial
-                  ? `+ ${ext.cardCountTotal - ext.cardCountOfficial} secrètes`
-                  : 'sans carte secrète'
-                : undefined,
-          },
-          {
-            label: 'Produits scellés',
-            value: String(ext._count.extensionProducts),
-            href: tabHref('produits'),
-            hint: 'displays, ETB, coffrets…',
-          },
-          {
-            label: 'Cartes phares',
-            value: String(ext._count.chaseCards),
-            href: tabHref('phares'),
-            valueClass: ext._count.chaseCards ? 'text-grad-ember' : undefined,
-            hint: 'cotées chaque jour',
-          },
-        ]}
+      <ExtensionHero
+        ext={ext}
+        back={tab === 'cartes' || tab === 'phares' ? '/series/cartes' : '/series'}
       />
 
       <nav aria-label="Onglets de l’extension" className="flex shrink-0 flex-wrap gap-1.5">
@@ -193,24 +146,75 @@ export default async function ExtensionPage({ params, searchParams }: Props) {
   );
 }
 
-function ExtensionFacts({ ext }: { ext: Extension }) {
-  const facts = [
-    ext.serieRef?.name ?? ext.serie,
-    ext.setCode,
-    ext.releaseDate ? `sortie FR le ${formatDate(ext.releaseDate)}` : 'date de sortie inconnue',
-    ext.cardCountOfficial !== null
-      ? `${ext.cardCountOfficial} cartes${
-          ext.cardCountTotal && ext.cardCountTotal > ext.cardCountOfficial
-            ? ` + ${ext.cardCountTotal - ext.cardCountOfficial} secrètes`
-            : ''
-        }`
-      : null,
-  ].filter(Boolean);
+/** En-tête de l'extension : code, logo, nom, série, sortie et nombre de cartes. */
+function ExtensionHero({ ext, back }: { ext: Extension; back: string }) {
+  const secret =
+    ext.cardCountTotal && ext.cardCountOfficial !== null
+      ? ext.cardCountTotal - ext.cardCountOfficial
+      : 0;
+  const total = ext.cardCountTotal ?? ext.cardCountOfficial ?? ext._count.cards;
   return (
-    <span className="flex flex-wrap items-center gap-2">
-      {facts.join(' · ')}
-      {ext.releaseDate && ext.releaseDate >= todayUtc() && <Countdown date={ext.releaseDate} />}
-    </span>
+    <header className="relative shrink-0 overflow-hidden rounded-3xl border bg-gradient-to-br from-card via-card to-[color-mix(in_oklab,var(--primary)_8%,var(--card))] px-5 py-5 sm:px-8 sm:py-6">
+      <Link
+        href={back}
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <ArrowLeft aria-hidden className="size-4" /> Retour au catalogue
+      </Link>
+      <div className="absolute top-5 right-5 sm:top-6 sm:right-8">
+        <ShareVisual
+          src={`/partage/extension/${encodeURIComponent(ext.tcgdexId!)}`}
+          filename={`tcgwatch-top10-${ext.tcgdexId}`}
+          label="Top 10 en visuel"
+          iconOnly
+        />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="flex items-center gap-6">
+          {ext.setCode && (
+            <span className="rounded-md border-2 border-foreground/80 px-1.5 py-0.5 font-mono text-sm font-bold tracking-wide">
+              {ext.setCode}
+            </span>
+          )}
+          {ext.imageUrl ? (
+            <SafeImg
+              src={ext.imageUrl}
+              alt={`Logo ${ext.nameFr}`}
+              className="h-16 max-w-44 object-contain sm:h-20 sm:max-w-52"
+            />
+          ) : (
+            ext.symbolUrl && (
+              <SafeImg src={ext.symbolUrl} alt="Symbole" className="size-12 object-contain" />
+            )
+          )}
+        </div>
+        <div className="min-w-0 space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight">{ext.nameFr}</h1>
+          {(ext.serieRef?.name ?? ext.serie) && (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Layers aria-hidden className="size-4 text-gold" />
+              {ext.serieRef?.name ?? ext.serie}
+            </p>
+          )}
+          <p className="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-muted-foreground">
+            <span className="flex items-center gap-2">
+              <CalendarDays aria-hidden className="size-4" />
+              {ext.releaseDate ? formatDate(ext.releaseDate) : 'Date de sortie inconnue'}
+              {ext.releaseDate && ext.releaseDate >= todayUtc() && (
+                <Countdown date={ext.releaseDate} />
+              )}
+            </span>
+            <span className="flex items-center gap-2">
+              <Hash aria-hidden className="size-4" />
+              <span>
+                <span className="font-semibold text-foreground tabular-nums">{total}</span> cartes
+                {secret > 0 && ` dont ${secret} secrètes`}
+              </span>
+            </span>
+          </p>
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -342,18 +346,18 @@ async function CardsTab({
   const stale = staleCardIds(data.cards);
   if (stale.length) after(() => refreshCardPrices(stale).then(() => undefined));
   const returnTo = href({ rarete: rarity, type, secretes: secret ? '1' : undefined, q, tri: sort });
-  const select = 'h-10 min-w-0 rounded-lg border bg-background px-3 text-sm';
+  const select = 'h-10 min-w-0 rounded-lg border bg-background/60 px-3 text-sm';
 
   return (
     <div className="space-y-5">
       <AutoSubmitForm
         action={base}
-        className="space-y-3 rounded-2xl border bg-card p-4"
+        className="space-y-3 rounded-3xl border bg-card px-5 py-4"
         aria-label="Filtres des cartes"
       >
         <input type="hidden" name="onglet" value="cartes" />
         <p className="flex items-center gap-2 text-sm font-semibold">
-          <SlidersHorizontal aria-hidden className="size-4 text-primary" /> Filtres
+          <SlidersHorizontal aria-hidden className="size-4 text-gold" /> Filtres
         </p>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]">
           <input
@@ -404,10 +408,12 @@ async function CardsTab({
           </select>
         </div>
         <p className="text-xs text-muted-foreground">
-          {data.cards.length === data.total
-            ? `${data.total} cartes`
-            : `${data.cards.length} cartes sur ${data.total}`}
-          {' · '}Cote Cardmarket (tendance), variation sur la moyenne 30 jours.
+          <span className="font-semibold text-foreground tabular-nums">
+            {data.cards.length === data.total
+              ? data.total
+              : `${data.cards.length} sur ${data.total}`}
+          </span>{' '}
+          cartes{' · '}Cote Cardmarket (tendance), variation sur la moyenne 30 jours.
           {stale.length > 0 &&
             ` ${stale.length} cote${stale.length > 1 ? 's' : ''} en cours de mise à jour.`}
         </p>
@@ -425,10 +431,10 @@ async function CardsTab({
       ) : (
         <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
           {data.cards.map((c) => (
-            <li key={c.id} className="flex flex-col">
+            <li key={c.id} className="group/card relative">
               <Link
                 href={`/cartes/${encodeURIComponent(c.id)}`}
-                className="group flex flex-1 flex-col overflow-hidden rounded-2xl border bg-card transition hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-lg"
+                className="flex h-full flex-col overflow-hidden rounded-xl border bg-card transition duration-200 hover:-translate-y-1 hover:border-foreground/20 hover:bg-accent/40 hover:shadow-xl"
               >
                 <span className="block aspect-[63/88] overflow-hidden bg-muted">
                   {c.image ? (
@@ -438,7 +444,7 @@ async function CardsTab({
                       src={c.image}
                       alt={c.name}
                       loading="lazy"
-                      className="size-full object-cover transition-transform group-hover:scale-[1.03]"
+                      className="size-full object-cover"
                     />
                   ) : (
                     <span className="flex size-full items-center justify-center p-2 text-center text-xs text-muted-foreground">
@@ -446,24 +452,19 @@ async function CardsTab({
                     </span>
                   )}
                 </span>
-                <span className="flex flex-1 flex-col gap-1 p-3">
-                  <span className="truncate font-semibold">{c.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    n° {c.localId}
-                    {ext.cardCountOfficial ? `/${ext.cardCountOfficial}` : ''}
-                    {c.rarity ? ` · ${c.rarity}` : ''}
-                  </span>
-                  <span className="mt-auto flex items-center justify-between gap-2 pt-1.5">
-                    <span className="font-semibold text-primary tabular-nums">
+                <span className="flex flex-1 flex-col gap-2 px-3 pt-2.5 pb-3">
+                  <span className="truncate text-[15px] font-semibold">{c.name}</span>
+                  <span className="mt-auto flex items-center justify-between gap-2">
+                    <span className="font-bold text-gold tabular-nums">
                       {c.price !== null ? formatPrice(c.price) : '—'}
                     </span>
                     {c.change !== null && (
                       <span
                         className={cn(
-                          'rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+                          'rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums',
                           c.change >= 0
-                            ? 'bg-success/15 text-success'
-                            : 'bg-destructive/15 text-destructive',
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-400'
+                            : 'border-red-500/40 bg-red-500/15 text-red-700 dark:text-red-400',
                         )}
                         title="Cote du jour face à la moyenne des 30 derniers jours"
                       >
@@ -478,14 +479,26 @@ async function CardsTab({
                 </span>
               </Link>
               {c.tracked ? (
-                <Badge variant="success" className="mt-1.5 w-fit">
-                  <Check /> Suivie
-                </Badge>
+                <span
+                  title="Carte suivie"
+                  className="absolute top-2 right-2 flex size-7 items-center justify-center rounded-full bg-success text-white shadow"
+                >
+                  <Check aria-hidden className="size-4" />
+                  <span className="sr-only">Carte suivie</span>
+                </span>
               ) : (
-                <form action={trackCardAction.bind(null, c.id, returnTo)} className="mt-1.5">
-                  <Button size="sm" variant="ghost" type="submit" className="h-7 w-full text-xs">
-                    <Plus /> Suivre cette carte
-                  </Button>
+                <form
+                  action={trackCardAction.bind(null, c.id, returnTo)}
+                  className="absolute top-2 right-2 opacity-0 transition-opacity group-hover/card:opacity-100 focus-within:opacity-100 max-md:opacity-100"
+                >
+                  <button
+                    type="submit"
+                    title="Suivre cette carte"
+                    className="flex size-7 items-center justify-center rounded-full bg-background/85 text-foreground shadow backdrop-blur transition-colors hover:bg-primary hover:text-primary-foreground"
+                  >
+                    <Plus aria-hidden className="size-4" />
+                    <span className="sr-only">Suivre {c.name}</span>
+                  </button>
                 </form>
               )}
             </li>
