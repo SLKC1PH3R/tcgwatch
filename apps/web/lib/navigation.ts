@@ -41,6 +41,7 @@ import {
   BinderGlyph,
   BookGlyph,
   BotGlyph,
+  CardsGlyph,
   HomeGlyph,
   MarketGlyph,
   ShopGlyph,
@@ -86,8 +87,8 @@ export interface NavEntry {
   tone: string;
   /** Page d'arrivée de l'espace (premier onglet). */
   href: string;
-  /** Espace auquel appartient la page courante. */
-  match: (path: string) => boolean;
+  /** Espace auquel appartient la page courante (paramètres de l'adresse si besoin). */
+  match: (path: string, params?: URLSearchParams) => boolean;
   /** Onglets de l'espace, par groupes (séparés par un trait). */
   groups: NavGroup[];
 }
@@ -290,32 +291,58 @@ export const NAV: NavEntry[] = [
     ],
   },
   {
-    label: 'Pokédex',
+    label: 'Catalogue des produits',
     section: 'Pokédex',
     icon: BookGlyph,
     tone: '[--space:#be185d] dark:[--space:#f9a8d4]',
     href: '/series',
-    match: (p) => ['/series', '/extensions', '/cartes'].some((h) => p.startsWith(h)),
+    match: (p, q) =>
+      p === '/series' ||
+      p.startsWith('/series/tous') ||
+      (p.startsWith('/extensions') && q?.get('onglet') !== 'cartes'),
     groups: [
       {
         items: [
           {
             href: '/series',
-            label: 'Catalogue des produits',
+            label: 'Par extension',
+            icon: LayoutGrid,
+            hint: 'Les extensions par série : un clic ouvre leurs produits scellés',
+            active: (p) => p === '/series' || p.startsWith('/extensions'),
+          },
+          {
+            href: '/series/tous',
+            label: 'Catalogue global',
             icon: Package,
             hint: 'Tous les produits scellés : filtres par type et par extension, cote du jour',
-            active: (p, q) =>
-              p === '/series' || (p.startsWith('/extensions') && q.get('onglet') !== 'cartes'),
+            active: (p) => p.startsWith('/series/tous'),
           },
+        ],
+      },
+    ],
+  },
+  {
+    label: 'Catalogue des cartes',
+    section: 'Pokédex',
+    icon: CardsGlyph,
+    tone: '[--space:#6d28d9] dark:[--space:#c4b5fd]',
+    href: '/series/cartes',
+    match: (p, q) =>
+      p.startsWith('/series/cartes') ||
+      p.startsWith('/cartes') ||
+      (p.startsWith('/extensions') && q?.get('onglet') === 'cartes'),
+    groups: [
+      {
+        items: [
           {
             href: '/series/cartes',
             label: 'Catalogue des cartes',
             icon: Layers,
             hint: 'Toutes les extensions par série, et les cartes de chacune',
-            active: (p, q) =>
-              p === '/series/cartes' ||
+            active: (p) =>
+              p.startsWith('/series/cartes') ||
               p.startsWith('/cartes') ||
-              (p.startsWith('/extensions') && q.get('onglet') === 'cartes'),
+              p.startsWith('/extensions'),
           },
         ],
       },
@@ -480,7 +507,7 @@ export function isLinkActive(link: NavLink, path: string, params: URLSearchParam
 
 /** Section et sous-page courantes, pour le fil d'Ariane. */
 export function currentLocation(path: string, params: URLSearchParams) {
-  const entry = NAV.find((e) => e.match(path));
+  const entry = NAV.find((e) => e.match(path, params));
   if (!entry) return null;
   for (const group of entry.groups) {
     const link = group.items.find((l) => isLinkActive(l, path, params));

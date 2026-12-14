@@ -79,7 +79,7 @@ export function MobileNav({ footer }: { footer?: React.ReactNode }) {
             <nav aria-label="Navigation principale" className="flex-1 overflow-y-auto px-3 py-4">
               <ul className="flex flex-col gap-1">
                 {NAV.map((entry, index) => {
-                  const active = entry.match(path);
+                  const active = entry.match(path, params);
                   return (
                     <li key={entry.label} className={entry.tone}>
                       {/* Titre de la grande catégorie avant sa première rubrique. */}

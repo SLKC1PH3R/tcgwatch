@@ -29,7 +29,7 @@ const FIT_PAGES = [
 ];
 
 /** Catalogues : pages qui défilent (grille de produits, extensions par série). */
-const SCROLL_PAGES = ['/series', '/series/cartes'];
+const SCROLL_PAGES = ['/series', '/series/tous', '/series/cartes'];
 
 const pageMetrics = () => ({
   scroll: document.scrollingElement!.scrollHeight - window.innerHeight,

@@ -1,7 +1,7 @@
 'use client';
 
 import { IntentLink } from '@/components/intent-link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Fragment } from 'react';
 import { NAV } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -12,10 +12,11 @@ import { cn } from '@/lib/utils';
  */
 export function MainNav() {
   const path = usePathname();
+  const params = useSearchParams();
   return (
     <nav aria-label="Navigation principale" className="flex w-fit max-w-full flex-wrap gap-0.5">
       {NAV.map((entry, index) => {
-        const active = entry.match(path);
+        const active = entry.match(path, params);
         return (
           <Fragment key={entry.label}>
             {/* Trait fin entre les trois grandes catégories (Mon espace, Pokédex, Stocks). */}

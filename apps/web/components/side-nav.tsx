@@ -3,7 +3,7 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import Link from 'next/link';
 import { IntentLink } from '@/components/intent-link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { Fragment, useState } from 'react';
 import { BrandLogo } from '@/components/brand-logo';
 import { MENU_RAIL_COOKIE } from '@/lib/menu-layout';
@@ -30,6 +30,7 @@ export function SideNav({
   initialCollapsed?: boolean;
 }) {
   const path = usePathname();
+  const params = useSearchParams();
   const [collapsed, setCollapsedState] = useState(initialCollapsed);
   const setCollapsed = (value: boolean) => {
     setCollapsedState(value);
@@ -56,7 +57,7 @@ export function SideNav({
         </Link>
         <nav aria-label="Navigation principale" className="flex flex-col items-center gap-1">
           {NAV.map((entry, i) => {
-            const active = entry.match(path);
+            const active = entry.match(path, params);
             const divider = i > 0 && NAV[i - 1]!.section !== entry.section;
             const cls = cn(
               'group relative flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-accent hover:text-foreground',
@@ -123,7 +124,7 @@ export function SideNav({
       </div>
       <nav aria-label="Navigation principale" className="flex flex-col gap-1">
         {NAV.map((entry, i) => {
-          const active = entry.match(path);
+          const active = entry.match(path, params);
           return (
             <Fragment key={entry.label}>
               {/* Titre de la grande catégorie avant sa première rubrique. */}

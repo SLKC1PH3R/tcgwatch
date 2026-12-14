@@ -98,3 +98,14 @@ export function BotGlyph(props: IconProps) {
     </Glyph>
   );
 }
+
+/** Cartes en éventail : le catalogue des cartes. */
+export function CardsGlyph(props: IconProps) {
+  return (
+    <Glyph {...props}>
+      <rect x="9" y="4" width="11" height="15" rx="1.8" transform="rotate(8 14.5 11.5)" />
+      <rect x="4" y="5" width="11" height="15" rx="1.8" transform="rotate(-6 9.5 12.5)" />
+      <path d="M8 10.5l1.5 2.5 1.5-2.5" />
+    </Glyph>
+  );
+}

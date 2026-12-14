@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 export function SpaceTabs() {
   const path = usePathname();
   const params = useSearchParams();
-  const entry = NAV.find((e) => e.match(path));
+  const entry = NAV.find((e) => e.match(path, params));
   if (!entry) return null;
   const tabs = entry.groups.filter((g) => !g.action);
   const actions = entry.groups.filter((g) => g.action);
